@@ -10,6 +10,20 @@ export type ChangelogEntry = {
 // O teste unitário falha quando uma nova versão é criada sem atualizar este histórico.
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.31.0",
+    releasedAt: "2026-11-19",
+    title: "Importação de opções por TXT",
+    summary:
+      "Monte votações a partir de um arquivo de texto, com uma opção por linha e prévia antes de confirmar.",
+    highlights: [
+      "Escolhas simples, múltiplas e cada pergunta agrupada podem receber opções de um TXT UTF-8, com modelo pronto para baixar.",
+      "Votações de datas aceitam uma data AAAA-MM-DD por linha e permitem revisar as datas importadas antes de publicar.",
+      "A prévia valida formato, repetições e limites, preservando as opções e fotos já preenchidas.",
+      "Votações abertas também aceitam importação conforme as permissões de sugestões, sem alterar votos ou álbuns existentes.",
+      "Importações publicadas são atômicas: qualquer erro desfaz o lote inteiro, inclusive em adições concorrentes.",
+    ],
+  },
+  {
     version: "0.30.1",
     releasedAt: "2026-11-18",
     title: "Conferência rápida nas listas em PDF",

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Prisma, type CommunityRole, type PollStatus } from "@prisma/client";
+import { Prisma, type CommunityRole, type PollStatus, type Poll } from "@prisma/client";
 import {
   civilDateInTimeZone,
   daysBetweenCivilDates,
@@ -13,6 +13,7 @@ import {
   type PollImageUpload,
 } from "@/lib/polls/images";
 import {
+  addPollOptionSchema,
   parsePollOptionMetadata,
   type CreatePollInput,
   type ReopenPollInput,
@@ -27,6 +28,7 @@ import {
   summarizePollResults,
   validateVoteSelection,
 } from "@/server/domain/polls";
+import { parsePollOptionsTxt } from "@/lib/polls/txt";
 import { AppError, assertFound } from "@/server/errors";
 import { getCommunityCalendar } from "@/server/services/availability-service";
 
@@ -375,6 +377,7 @@ export async function getPoll(userId: string, communityId: string, pollId: strin
     type: poll.type,
     allowVoteChange: poll.allowVoteChange,
     allowMemberOptions: poll.allowMemberOptions,
+    timezone: poll.timezone,
     canAddOptions:
       status === "OPEN" &&
       (poll.allowMemberOptions || canManagePoll(userId, membership.role, poll)),
@@ -712,6 +715,93 @@ function pollClosedError() {
   return new AppError("Esta votação foi encerrada.", 409, "POLL_CLOSED");
 }
 
+async function requireOpenPollForOptionAddition(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  communityId: string,
+  pollId: string,
+) {
+  const { poll, membership } = await requirePollForUpdate(tx, userId, communityId, pollId);
+  if (effectivePollStatus(poll.status, poll.closesAt) === "CLOSED") throw pollClosedError();
+  if (!poll.allowMemberOptions) assertCanManagePoll(userId, membership.role, poll);
+  return poll;
+}
+
+async function createAdditionalPollOption(
+  tx: Prisma.TransactionClient,
+  poll: Poll,
+  input: AddPollOptionInput,
+) {
+  const pollId = poll.id;
+  await resolveVoteType(tx, poll, input.questionId);
+  const questionId = input.questionId ?? null;
+  const existing = await tx.pollOption.findMany({
+    where: { pollId, questionId },
+    select: { label: true, dateValue: true },
+  });
+  if (existing.length >= 20)
+    throw new AppError("Cada pergunta aceita no máximo 20 opções.", 400, "TOO_MANY_OPTIONS");
+  let dateValue: Date | null = null;
+  let label = input.label;
+  if (poll.type === "DATE_OPTIONS") {
+    if (!input.dateValue) throw new AppError("Informe a data da opção.");
+    dateValue = parseCivilDate(input.dateValue);
+    const dates = [
+      ...existing.flatMap((option) =>
+        option.dateValue ? [formatCivilDate(option.dateValue)] : [],
+      ),
+      input.dateValue,
+    ].sort();
+    if (
+      input.dateValue < civilDateInTimeZone(new Date(), poll.timezone) ||
+      daysBetweenCivilDates(dates[0], dates.at(-1)!) > 366
+    ) {
+      throw new AppError(
+        "A data deve ser atual ou futura e estar no intervalo de 367 dias das opções.",
+        400,
+        "INVALID_OPTION_DATE",
+      );
+    }
+    if (existing.some((option) => option.dateValue?.getTime() === dateValue!.getTime()))
+      throw new AppError("Esta data já está na votação.", 409, "DUPLICATE_OPTION");
+    label = new Intl.DateTimeFormat("pt-BR", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+      weekday: "long",
+      timeZone: "UTC",
+    }).format(dateValue);
+  } else {
+    if (input.dateValue) throw new AppError("Esta votação não aceita opções de data.");
+    if (
+      existing.some(
+        (option) => option.label.toLocaleLowerCase("pt-BR") === label.toLocaleLowerCase("pt-BR"),
+      )
+    )
+      throw new AppError("Esta opção já existe nesta pergunta.", 409, "DUPLICATE_OPTION");
+  }
+  const last = await tx.pollOption.aggregate({ where: { pollId }, _max: { sortOrder: true } });
+  return tx.pollOption.create({
+    data: {
+      pollId,
+      questionId,
+      label,
+      dateValue,
+      sortOrder: (last._max.sortOrder ?? -1) + 1,
+      ...(poll.type === "DATE_OPTIONS"
+        ? {}
+        : {
+            metadata: {
+              description: input.description,
+              imageUrl: input.imageUrl,
+              websiteUrl: input.websiteUrl,
+              location: input.location,
+            },
+          }),
+    },
+  });
+}
+
 export async function addPollOption(
   userId: string,
   communityId: string,
@@ -719,76 +809,48 @@ export async function addPollOption(
   input: AddPollOptionInput,
 ) {
   return runPollMutationTransaction(async (tx) => {
-    const { poll, membership } = await requirePollForUpdate(tx, userId, communityId, pollId);
-    if (effectivePollStatus(poll.status, poll.closesAt) === "CLOSED") throw pollClosedError();
-    if (!poll.allowMemberOptions) assertCanManagePoll(userId, membership.role, poll);
-    await resolveVoteType(tx, poll, input.questionId);
-    const questionId = input.questionId ?? null;
-    const existing = await tx.pollOption.findMany({
-      where: { pollId, questionId },
-      select: { label: true, dateValue: true },
-    });
-    if (existing.length >= 20)
-      throw new AppError("Cada pergunta aceita no máximo 20 opções.", 400, "TOO_MANY_OPTIONS");
-    let dateValue: Date | null = null;
-    let label = input.label;
-    if (poll.type === "DATE_OPTIONS") {
-      if (!input.dateValue) throw new AppError("Informe a data da opção.");
-      dateValue = parseCivilDate(input.dateValue);
-      const dates = [
-        ...existing.flatMap((option) =>
-          option.dateValue ? [formatCivilDate(option.dateValue)] : [],
-        ),
-        input.dateValue,
-      ].sort();
-      if (
-        input.dateValue < civilDateInTimeZone(new Date(), poll.timezone) ||
-        daysBetweenCivilDates(dates[0], dates.at(-1)!) > 366
-      ) {
-        throw new AppError(
-          "A data deve ser atual ou futura e estar no intervalo de 367 dias das opções.",
-          400,
-          "INVALID_OPTION_DATE",
-        );
-      }
-      if (existing.some((option) => option.dateValue?.getTime() === dateValue!.getTime()))
-        throw new AppError("Esta data já está na votação.", 409, "DUPLICATE_OPTION");
-      label = new Intl.DateTimeFormat("pt-BR", {
-        day: "2-digit",
-        month: "long",
-        year: "numeric",
-        weekday: "long",
-        timeZone: "UTC",
-      }).format(dateValue);
-    } else {
-      if (input.dateValue) throw new AppError("Esta votação não aceita opções de data.");
-      if (
-        existing.some(
-          (option) => option.label.toLocaleLowerCase("pt-BR") === label.toLocaleLowerCase("pt-BR"),
-        )
-      )
-        throw new AppError("Esta opção já existe nesta pergunta.", 409, "DUPLICATE_OPTION");
+    const poll = await requireOpenPollForOptionAddition(tx, userId, communityId, pollId);
+    return createAdditionalPollOption(tx, poll, input);
+  });
+}
+
+export async function importPollOptionsTxt(
+  userId: string,
+  communityId: string,
+  pollId: string,
+  bytes: Uint8Array,
+  filename: string,
+  questionId?: string,
+) {
+  return runPollMutationTransaction(async (tx) => {
+    const poll = await requireOpenPollForOptionAddition(tx, userId, communityId, pollId);
+    await resolveVoteType(tx, poll, questionId);
+    let labels: string[];
+    try {
+      labels = parsePollOptionsTxt(bytes, filename, poll.type === "DATE_OPTIONS");
+    } catch (error) {
+      throw new AppError(
+        error instanceof Error ? error.message : "TXT inválido.",
+        400,
+        "INVALID_POLL_TXT",
+      );
     }
-    const last = await tx.pollOption.aggregate({ where: { pollId }, _max: { sortOrder: true } });
-    return tx.pollOption.create({
-      data: {
-        pollId,
-        questionId,
-        label,
-        dateValue,
-        sortOrder: (last._max.sortOrder ?? -1) + 1,
-        ...(poll.type === "DATE_OPTIONS"
-          ? {}
-          : {
-              metadata: {
-                description: input.description,
-                imageUrl: input.imageUrl,
-                websiteUrl: input.websiteUrl,
-                location: input.location,
-              },
-            }),
-      },
-    });
+    // Share the same lock and transaction as voting/closing; any failure rolls back the whole import.
+    const options = [];
+    for (const label of labels) {
+      options.push(
+        await createAdditionalPollOption(
+          tx,
+          poll,
+          addPollOptionSchema.parse({
+            label,
+            questionId,
+            ...(poll.type === "DATE_OPTIONS" ? { dateValue: label } : {}),
+          }),
+        ),
+      );
+    }
+    return { importedCount: options.length };
   });
 }
 

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
+import { PollTxtImport } from "./poll-txt-import";
 import { addPollOptionSchema } from "@/lib/validation/poll";
 
 export function AddPollOptionForm({
@@ -11,6 +12,8 @@ export function AddPollOptionForm({
   questionTitle,
   isDate,
   optionCount,
+  existingOptions,
+  timezone,
 }: {
   communityId: string;
   pollId: string;
@@ -18,6 +21,8 @@ export function AddPollOptionForm({
   questionTitle?: string;
   isDate: boolean;
   optionCount: number;
+  existingOptions: string[];
+  timezone: string;
 }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -63,6 +68,32 @@ export function AddPollOptionForm({
   return (
     <details className="card poll-add-option">
       <summary>Adicionar opção</summary>
+      <PollTxtImport
+        existing={existingOptions}
+        isDate={isDate}
+        timezone={timezone}
+        disabled={saving || refreshing}
+        onImport={async (_labels, file) => {
+          setError("");
+          setMessage("");
+          setSaving(true);
+          try {
+            const body = new FormData();
+            body.set("file", file);
+            if (questionId) body.set("questionId", questionId);
+            const response = await fetch(
+              `/api/communities/${communityId}/polls/${pollId}/options/import`,
+              { method: "POST", body },
+            );
+            const result = (await response.json().catch(() => null)) as { error?: string } | null;
+            if (!response.ok)
+              throw new Error(result?.error || "Não foi possível importar as opções.");
+            startTransition(() => router.refresh());
+          } finally {
+            setSaving(false);
+          }
+        }}
+      />
       <form
         className="form"
         onSubmit={submit}

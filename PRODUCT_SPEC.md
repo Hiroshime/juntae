@@ -815,6 +815,34 @@ Isso é uma feature importante do produto.
   entre comunidades e alterações em votações encerradas; preservar votos/álbuns e compatibilidade de
   clientes antigos; navegar em ambos os sentidos e manter filtros; excluir evento sem perder a votação.
 
+## 11.10 Importação de opções por TXT
+
+- Na criação, opções simples/múltiplas e cada pergunta agrupada oferecem **Importar opções de TXT**.
+  Votações de datas oferecem **Importar datas de TXT**. Em votações publicadas abertas, a importação
+  aparece junto da adição manual e respeita exatamente suas permissões e os limites de cada pergunta.
+- Formato amigável: arquivo `.txt` em UTF-8, até 64 KB, uma opção por linha, por exemplo `Churrasco`,
+  `Macarrão`, `Yakisoba`. Datas usam `AAAA-MM-DD`. Aceitar BOM UTF-8, quebras Unix/Windows/Mac,
+  espaços externos, linhas vazias, comentários iniciados em `#` e marcadores opcionais `- ` ou `• `.
+  Caracteres de controle, codificação inválida, rótulos acima de 160 caracteres, repetições no arquivo
+  e lotes com mais de 20 opções são recusados com mensagem, incluindo linha quando aplicável.
+- Mostrar ajuda e modelo TXT para baixar, prévia das opções e **Confirmar importação**/**Cancelar
+  importação**. Selecionar arquivo não altera a votação. Opções são acrescentadas, sem substituir as
+  existentes; ignorar somente campos de rascunho totalmente vazios, preservando detalhes e fotos.
+  Antes de publicar, as opções/datas importadas continuam editáveis pelos controles existentes.
+- Validar duplicatas contra o destino e o limite total de 20, incluindo as opções anteriores. Não
+  ignorar repetições silenciosamente. Mesma opção pode existir em perguntas diferentes; importar na
+  pergunta escolhida sem criar ou modificar as demais. Datas seguem fuso e intervalo já persistidos.
+- Em votação publicada, o servidor recebe um único arquivo na API autenticada
+  `POST /api/communities/[communityId]/polls/[pollId]/options/import`, com `questionId` opcional para
+  perguntas agrupadas. Revalidar UUIDs, origem, comunidade, pergunta, permissão, estado, tamanho,
+  codificação, conteúdo e datas; limitar também o multipart completo a 1 MB, sem confiar em cabeçalhos.
+- A importação publicada usa a mesma transação/trava de votos, encerramento e mudanças de configuração.
+  Qualquer falha reverte o lote inteiro. Não alterar IDs, álbuns, votos, regras ou evento vinculado.
+  Não criar voto automático nem armazenar o arquivo original; persistir somente as alternativas.
+- Não requer migrations, variáveis de ambiente nem novas dependências. Aceite: formatos/acentos/BOM,
+  limites, prévia/cancelamento, rascunho com fotos, escolha simples/múltipla/agrupada/datas, autorização,
+  isolamento, estado fechado/expirado, lote atômico/concorrência, votos preservados, celular e acessibilidade.
+
 ---
 
 # 12. Perfis e membros

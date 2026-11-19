@@ -11097,3 +11097,30 @@ h2 {
     transition: none;
   }
 }
+
+.poll-txt-import {
+  margin-block: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.poll-txt-import .field {
+  margin-top: 0.75rem;
+}
+.poll-txt-import input[type="file"] {
+  max-width: 100%;
+  min-width: 0;
+}
+.poll-txt-example {
+  padding: 0.75rem;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+.poll-txt-preview ol {
+  padding-left: 1.5rem;
+}

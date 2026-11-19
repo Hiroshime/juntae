@@ -7,6 +7,7 @@ import { zonedDateTimeToUtc } from "@/lib/dates/civil-date";
 import { PollOptionsEditor, emptyOption, type DraftOption } from "./poll-options-editor";
 import { PollQuestionsEditor, initialQuestions, type DraftQuestion } from "./poll-questions-editor";
 import { createPollSchema } from "@/lib/validation/poll";
+import { PollTxtImport } from "./poll-txt-import";
 import { PollEventField, type PollEventSource } from "./poll-event-field";
 
 type SuggestedDate = {
@@ -205,6 +206,16 @@ export function PollForm({
       {type === "DATE_OPTIONS" ? (
         <fieldset className="poll-options-fieldset">
           <legend>Datas candidatas</legend>
+          <PollTxtImport
+            isDate
+            timezone={timezone}
+            disabled={pending}
+            existing={[...new Set([...selectedDates, ...manualDates.filter(Boolean)])]}
+            onImport={(labels) => {
+              setManualDates((current) => [...current.filter(Boolean), ...labels]);
+              setError(null);
+            }}
+          />
           <p className="muted small">
             Sugestões ordenadas pela disponibilidade da comunidade. Selecione pelo menos duas.
           </p>

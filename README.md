@@ -803,6 +803,28 @@ divisão igual e snapshots antigos permanecem válidos. Alterar datas ou modo li
 A migration `0045_event_period_billing` é aplicada pelo fluxo Docker ou por `npm run db:migrate`;
 não há novas variáveis de ambiente nem necessidade de seed.
 
+## Importação de opções por TXT
+
+Use **Importar opções de TXT** no cadastro ou em **Adicionar opção** de uma votação aberta. Em várias
+perguntas, importe em cada pergunta desejada. Selecione o arquivo, confira a prévia e confirme. Na
+criação, você ainda pode editar as opções antes de publicar; as opções já preenchidas e suas fotos
+são mantidas. Na votação publicada, importação respeita a configuração de sugestões dos membros.
+
+Salve um `.txt` em UTF-8 (até 64 KB), com uma opção por linha:
+
+```txt
+# Opções de almoço
+Churrasco
+Macarrão
+Yakisoba
+```
+
+Datas usam uma data `AAAA-MM-DD` por linha. A tela oferece um modelo pronto para baixar. Linhas vazias
+e comentários `#` são ignorados; marcadores `- ` e `• ` são opcionais. Há no máximo 20 opções por
+pergunta, contando as existentes. Repetições e arquivos inválidos são informados antes da confirmação.
+O servidor revalida tudo; se qualquer linha de um lote publicado falhar, nada é importado, preservando
+votos e álbuns. Nenhum arquivo original fica armazenado. Não há migration ou variável nova.
+
 ## Votações com sugestões e várias perguntas
 
 Votações também podem ser vinculadas opcionalmente a eventos. Na criação ou edição, use **Evento

@@ -127,6 +127,10 @@ export default async function PollPage({
                       questionTitle={section.title}
                       isDate={poll.type === "DATE_OPTIONS"}
                       optionCount={section.options.length}
+                      timezone={poll.timezone}
+                      existingOptions={section.options.map((option) =>
+                        poll.type === "DATE_OPTIONS" ? option.dateValue! : option.label,
+                      )}
                     />
                   )}
                 </div>

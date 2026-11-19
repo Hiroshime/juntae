@@ -1,4 +1,6 @@
 "use client";
+import { PollTxtImport } from "./poll-txt-import";
+import { validatePollTxtSelection } from "@/lib/polls/txt";
 import {
   MAX_POLL_ALBUM_BYTES,
   MAX_POLL_IMAGE_BYTES,
@@ -38,6 +40,15 @@ export function PollOptionsEditor({
   setError: (message: string | null) => void;
   idPrefix?: string;
 }) {
+  const filledOptions = options.filter(
+    (option) =>
+      option.label.trim() ||
+      option.description.trim() ||
+      option.imageUrl.trim() ||
+      option.websiteUrl.trim() ||
+      option.location.trim() ||
+      option.images.length,
+  );
   function updateOption(index: number, field: DraftOptionTextField, value: string) {
     onChange(options.map((option, i) => (i === index ? { ...option, [field]: value } : option)));
   }
@@ -71,6 +82,24 @@ export function PollOptionsEditor({
   return (
     <fieldset className="poll-options-fieldset">
       <legend>Opções</legend>
+      <PollTxtImport
+        existing={filledOptions.map((option) => option.label).filter(Boolean)}
+        occupiedCount={filledOptions.length}
+        onImport={(labels) => {
+          validatePollTxtSelection(
+            labels,
+            filledOptions.map((option) => option.label).filter(Boolean),
+            filledOptions.length,
+          );
+          const merged = [
+            ...filledOptions,
+            ...labels.map((label) => ({ ...emptyOption(), label })),
+          ];
+          while (merged.length < 2) merged.push(emptyOption());
+          onChange(merged);
+          setError(null);
+        }}
+      />
       <div className="poll-option-editors">
         {options.map((option, index) => (
           <div className="poll-option-editor" key={index}>
