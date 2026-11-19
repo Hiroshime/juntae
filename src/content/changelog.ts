@@ -10,6 +10,20 @@ export type ChangelogEntry = {
 // O teste unitário falha quando uma nova versão é criada sem atualizar este histórico.
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.30.0",
+    releasedAt: "2026-11-18",
+    title: "Relatórios em PDF",
+    summary:
+      "Exporte listas, rateios e eventos com um resumo inicial e o detalhamento dos combinados e valores.",
+    highlights: [
+      "Listas fechadas mostram quem leva o quê por pessoa ou casal, com quantidades, observações e indicação de levado, a levar ou a combinar.",
+      "Rateios fechados incluem cotas, compras, pagadores, saldos e divisão por período, preservando os valores do fechamento.",
+      "Eventos concluídos ou com conta fechada reúnem presenças informadas, financeiro e todas as listas e rateios vinculados.",
+      "Os relatórios distinguem dados provisórios e valores fechados, sem duplicar as orientações de acerto centralizadas no evento.",
+      "PDFs incluem data de emissão, fontes incorporadas e páginas numeradas, com download protegido pelo acesso à comunidade.",
+    ],
+  },
+  {
     version: "0.29.0",
     releasedAt: "2026-10-27",
     title: "Rateio por dias e noites",

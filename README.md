@@ -760,6 +760,22 @@ scores, quantidades e posições, mesmo após alterações de perfil ou remoçã
 o ranking é provisório. Desafios cancelados não têm resultado final. Histórico e resultado não guardam
 e-mails/fotos e são apagados com a comunidade; quem sai dela perde acesso normalmente.
 
+## Exportação de listas, rateios e eventos em PDF
+
+Use **Exportar PDF** após fechar uma lista ou rateio, ou quando o evento estiver concluído ou sua
+conta financeira estiver fechada. Qualquer membro da comunidade pode baixar o relatório autenticado.
+O arquivo A4 traz resumo primeiro e detalhamento depois, data/hora de emissão e páginas numeradas.
+
+Listas organizam **quem leva o quê** por pessoa/casal, com contato, quantidade, **Levado/A levar/A
+combinar** e observações. Fechar não marca os itens como levados. Rateios mostram cotas, compras,
+saldos e períodos; eventos reúnem presenças informadas, financeiro e todas as listas/rateios vinculados.
+Valores preservados no fechamento vêm dos snapshots existentes. Conta ou contribuições ainda abertas
+ficam identificadas como provisórias, e o acerto do evento não repete cobranças isoladas dos rateios.
+
+Reabrir uma lista/rateio bloqueia novos PDFs até fechar novamente. Downloads refletem o momento da
+emissão e não alteram registros. O servidor gera os arquivos usando PDFKit e fontes DejaVu licenciadas
+em `assets/fonts`, incluídas no Docker. Não há migration, variável nova ou serviço externo.
+
 ## Divisão do evento por dias ou noites
 
 No formulário do evento ou em **Divisão do custo do evento → Configurar divisão e participantes**,

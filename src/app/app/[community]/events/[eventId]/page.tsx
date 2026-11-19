@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ExportPdfButton } from "@/components/export-pdf-button";
 import { AppHeader } from "@/components/app-header";
 import { Avatar } from "@/components/avatar";
 import { ShareActions } from "@/components/share-actions";
@@ -75,6 +76,11 @@ export default async function EventPage({
               allowPartialAttendance={event.allowPartialAttendance}
               eventId={event.id}
             />
+            {(event.status === "COMPLETED" || account.closedAt) && (
+              <ExportPdfButton
+                href={`/api/communities/${membership.communityId}/events/${event.id}/pdf`}
+              />
+            )}
             <ShareActions
               path={`/app/${slug}/events/${event.id}`}
               text={`📅 ${event.title}\n🗓️ ${formatEventDate(event)}${event.locationName ? `\n📍 ${event.locationName}` : ""}\n👥 ${event.rsvpSummary.GOING} confirmados\n\nConfirme sua presença:`}

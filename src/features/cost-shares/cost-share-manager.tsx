@@ -1,5 +1,7 @@
 "use client";
 
+import { ExportPdfButton } from "@/components/export-pdf-button";
+
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Avatar } from "@/components/avatar";
@@ -181,6 +183,9 @@ export function CostShareManager({
 
   return (
     <div className="cost-share-detail">
+      {costShare.status === "CLOSED" && (
+        <ExportPdfButton href={`/api/communities/${communityId}/cost-shares/${costShare.id}/pdf`} />
+      )}
       {message && (
         <div className={message.kind} role={message.kind === "error" ? "alert" : "status"}>
           {message.text}

@@ -203,100 +203,106 @@ export async function listCostShares(userId: string, communityId: string) {
     updatedAt: share.updatedAt,
   }));
 }
-export async function getCostShare(userId: string, communityId: string, costShareId: string) {
-  return prisma.$transaction(
-    async (db) => {
-      const member = await requireMembership(userId, communityId, db);
-      const share = assertFound(
-        await db.costShare.findFirst({
-          where: { id: costShareId, communityId },
-          include: {
-            ...financialShareInclude(communityId),
-            createdBy: { select: { id: true, name: true } },
-          },
-        }),
-        "Rateio não encontrado.",
-      );
-      const event = await eventSource(db, communityId, share.eventId);
-      const billing = event ? resolveEventBilling(event) : undefined;
-      const calculated = calculateFinancialShare(share, billing);
-      const manageable = canManage(userId, member.role, share.createdById);
-      const editable = !event?.accountClosedAt;
-      const people = [
-        ...share.participants.map((p) => p.user),
-        ...share.expenses.map((e) => e.payer),
-        ...(event?.rsvps.map((r) => r.user) || []),
-      ];
-      const participants =
-        share.allocationType === "EVENT" &&
-        !(share.status === "CLOSED" && share.calculationSnapshot)
-          ? calculated.calculation.balances
-              .filter((balance) =>
-                billing?.periods.some((period) =>
-                  period.participants.some((person) => person.id === balance.id),
-                ),
-              )
-              .map((person) => ({
-                id: person.id,
-                name: person.name,
-                avatarUrl: people.find((p) => p.id === person.id)?.avatarUrl || null,
-              }))
-          : share.participants.map((p) => ({
-              ...financialPerson(p.user),
-              ...(share.status === "CLOSED" && share.calculationSnapshot
-                ? {
-                    name:
-                      calculated.calculation.balances.find((balance) => balance.id === p.userId)
-                        ?.name || financialPerson(p.user).name,
-                  }
-                : {}),
-              avatarUrl: p.user.avatarUrl,
-            }));
-      return {
-        id: share.id,
-        title: share.title,
-        description: share.description,
-        currency: share.currency,
-        status: share.status,
-        allocationType: share.allocationType,
-        allocationDate: share.allocationDate ? formatCivilDate(share.allocationDate) : null,
-        event: event
-          ? {
-              id: event.id,
-              title: event.title,
-              paymentTrackingEnabled: event.paymentTrackingEnabled,
-            }
-          : null,
-        eventDays: billing?.days || [],
-        accountClosed: !!event?.accountClosedAt,
-        createdBy: share.createdBy,
-        canManage: manageable,
-        canAddExpense:
-          editable && (manageable || !!event || participants.some((p) => p.id === userId)),
-        currentUserIsParticipant: participants.some((p) => p.id === userId),
-        participants,
-        issues: calculated.issues,
-        periods: calculated.periods,
-        expenses: share.expenses.map((expense) => ({
-          id: expense.id,
-          payerId: expense.payerId,
-          payerName: financialPerson(expense.payer).name,
-          description: expense.description,
-          amountCents: Math.round(Number(expense.amount) * 100),
-          purchasedAt: formatCivilDate(expense.purchasedAt),
-          canEdit: editable && (manageable || expense.payerId === userId),
-        })),
-        calculation: {
-          ...calculated.calculation,
-          balances: calculated.calculation.balances.map((balance) => ({
-            ...balance,
-            avatarUrl: people.find((p) => p.id === balance.id)?.avatarUrl || null,
-          })),
+export async function getCostShare(
+  userId: string,
+  communityId: string,
+  costShareId: string,
+  transactionClient?: Tx,
+) {
+  const load = async (db: Tx) => {
+    const member = await requireMembership(userId, communityId, db);
+    const share = assertFound(
+      await db.costShare.findFirst({
+        where: { id: costShareId, communityId },
+        include: {
+          ...financialShareInclude(communityId),
+          createdBy: { select: { id: true, name: true } },
         },
-      };
-    },
-    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-  );
+      }),
+      "Rateio não encontrado.",
+    );
+    const event = await eventSource(db, communityId, share.eventId);
+    const billing = event ? resolveEventBilling(event) : undefined;
+    const calculated = calculateFinancialShare(share, billing);
+    const manageable = canManage(userId, member.role, share.createdById);
+    const editable = !event?.accountClosedAt;
+    const people = [
+      ...share.participants.map((p) => p.user),
+      ...share.expenses.map((e) => e.payer),
+      ...(event?.rsvps.map((r) => r.user) || []),
+    ];
+    const participants =
+      share.allocationType === "EVENT" && !(share.status === "CLOSED" && share.calculationSnapshot)
+        ? calculated.calculation.balances
+            .filter((balance) =>
+              billing?.periods.some((period) =>
+                period.participants.some((person) => person.id === balance.id),
+              ),
+            )
+            .map((person) => ({
+              id: person.id,
+              name: person.name,
+              avatarUrl: people.find((p) => p.id === person.id)?.avatarUrl || null,
+            }))
+        : share.participants.map((p) => ({
+            ...financialPerson(p.user),
+            ...(share.status === "CLOSED" && share.calculationSnapshot
+              ? {
+                  name:
+                    calculated.calculation.balances.find((balance) => balance.id === p.userId)
+                      ?.name || financialPerson(p.user).name,
+                }
+              : {}),
+            avatarUrl: p.user.avatarUrl,
+          }));
+    return {
+      id: share.id,
+      title: share.title,
+      description: share.description,
+      currency: share.currency,
+      status: share.status,
+      allocationType: share.allocationType,
+      allocationDate: share.allocationDate ? formatCivilDate(share.allocationDate) : null,
+      event: event
+        ? {
+            id: event.id,
+            title: event.title,
+            paymentTrackingEnabled: event.paymentTrackingEnabled,
+          }
+        : null,
+      eventDays: billing?.days || [],
+      accountClosed: !!event?.accountClosedAt,
+      createdBy: share.createdBy,
+      canManage: manageable,
+      canAddExpense:
+        editable && (manageable || !!event || participants.some((p) => p.id === userId)),
+      currentUserIsParticipant: participants.some((p) => p.id === userId),
+      participants,
+      issues: calculated.issues,
+      periods: calculated.periods,
+      expenses: share.expenses.map((expense) => ({
+        id: expense.id,
+        payerId: expense.payerId,
+        payerName: financialPerson(expense.payer).name,
+        description: expense.description,
+        amountCents: Math.round(Number(expense.amount) * 100),
+        purchasedAt: formatCivilDate(expense.purchasedAt),
+        canEdit: editable && (manageable || expense.payerId === userId),
+      })),
+      calculation: {
+        ...calculated.calculation,
+        balances: calculated.calculation.balances.map((balance) => ({
+          ...balance,
+          avatarUrl: people.find((p) => p.id === balance.id)?.avatarUrl || null,
+        })),
+      },
+    };
+  };
+  return transactionClient
+    ? load(transactionClient)
+    : prisma.$transaction(load, {
+        isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+      });
 }
 
 async function mutateShare<T>(

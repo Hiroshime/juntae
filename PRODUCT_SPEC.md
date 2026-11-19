@@ -3496,6 +3496,38 @@ confirma ou exclui registros e não substitui as páginas originais como fonte d
   editar/remover contribuições autorizadas; marcar levado; agrupar; fechar/reabrir; impedir acesso
   entre comunidades, atribuições indevidas e dupla reserva concorrente; funcionar em desktop/mobile.
 
+### 30.17 Exportação de listas, rateios e eventos em PDF
+
+- Após fechar uma lista ou um rateio, qualquer membro da comunidade pode usar **Exportar PDF**.
+  Eventos permitem exportação quando concluídos (`COMPLETED`) ou com sua conta financeira fechada.
+  Reabrir lista/rateio remove o botão e bloqueia novas exportações até fechar novamente.
+- O download gera um arquivo PDF A4 real no servidor, com título, comunidade, data/hora de emissão,
+  cabeçalho, páginas numeradas, resumo inicial e detalhamento a partir de nova página. Textos longos
+  e todos os registros são paginados sem limitar o documento à página atual da interface.
+- Listas mostram totais e um resumo **Quem leva o quê**, agrupado por contato e nome de casal/grupo.
+  Cada item indica quantidade e estado **Levado**, **A levar** ou **A combinar**. O detalhamento inclui
+  observações, contato do grupo e indicação de responsável que saiu da comunidade. Fechamento não
+  transforma automaticamente contribuições combinadas em entregas realizadas.
+- Rateios mostram aplicação (evento, dia ou pessoas), total, cotas, compras adiantadas, saldos por
+  pessoa, despesas com data/pagador e divisão por período. Snapshots financeiros fechados são a fonte
+  dos valores preservados. Transferências são sugestões, nunca comprovantes de pagamento. Se o acerto
+  está centralizado no evento, orientar a consulta à conta e não repetir sugestões de transferência.
+- Eventos incluem período/fuso/local, respostas de presença, custo estimado ou composição da conta,
+  cotas, pagamentos/reembolsos (incluindo anulações), créditos do Fundão, todos os rateios e listas
+  vinculados. Conta fechada usa seu snapshot; valores de conta aberta e contribuições vinculadas
+  ainda abertas são identificados como situação na emissão. Concluir um evento não fecha suas listas,
+  rateios ou conta automaticamente. RSVP não comprova comparecimento.
+- Exportação é somente leitura, com snapshot transacional consistente. Não cria histórico de downloads
+  nem novo fechamento permanente; um arquivo já baixado representa a situação da emissão.
+- APIs privadas `GET /api/communities/[communityId]/{packing-lists|cost-shares|events}/[id]/pdf`
+  exigem sessão, UUIDs válidos, participação atual e recurso da mesma comunidade. Não incluir e-mails,
+  credenciais ou IDs internos no conteúdo. Respostas PDF/erro não podem ser armazenadas em cache.
+- O botão informa geração/erro sem perder a tela. Fontes licenciadas são incluídas na distribuição e
+  incorporadas ao arquivo; não depender de impressão do navegador, IA, serviço externo ou fonte do host.
+- Aceite: PDF válido, resumo/detalhe, pessoa/casal e estados, nomes acentuados, vazios e 300 itens,
+  ausência de truncamento pela paginação da tela, snapshots fechados, valores não duplicados, sessão,
+  isolamento/revogação, bloqueio em abertos/reabertos, download desktop/mobile, lint, tipos e build.
+
 # 31. Integração futura com calendários externos
 
 Possíveis integrações:

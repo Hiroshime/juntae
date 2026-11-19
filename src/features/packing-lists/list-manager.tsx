@@ -1,5 +1,6 @@
 "use client";
 
+import { ExportPdfButton } from "@/components/export-pdf-button";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import { packingItemSchema, type PackingItemInput } from "@/lib/validation/packing-list";
@@ -242,6 +243,9 @@ export function PackingListManager({
           </div>
         )}
       </div>
+      {list.closed && (
+        <ExportPdfButton href={`/api/communities/${communityId}/packing-lists/${list.id}/pdf`} />
+      )}
       {list.closed && (
         <p className="notice">
           Lista fechada para alterações. Os itens e responsáveis continuam disponíveis para

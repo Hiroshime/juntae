@@ -162,10 +162,15 @@ export async function getPackingListSources(
   };
 }
 
-export async function getPackingList(userId: string, communityId: string, listId: string) {
-  const member = await membership(prisma, userId, communityId);
+export async function getPackingList(
+  userId: string,
+  communityId: string,
+  listId: string,
+  db: Prisma.TransactionClient = prisma,
+) {
+  const member = await membership(db, userId, communityId);
   const list = assertFound(
-    await prisma.packingList.findFirst({
+    await db.packingList.findFirst({
       where: { id: listId, communityId },
       include: {
         event: { select: { id: true, title: true } },

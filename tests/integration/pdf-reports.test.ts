@@ -1,0 +1,312 @@
+import { randomUUID } from "node:crypto";
+import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
+import { PDFDocument } from "pdf-lib";
+import { prisma } from "@/lib/db/prisma";
+import { loadCommunityReport } from "@/server/reports/service";
+import { reportPdfRoute } from "@/server/reports/route";
+import { getCostShare, setCostShareStatus } from "@/server/services/cost-share-service";
+import { getEventAccount, changeEventAccount } from "@/server/services/event-account-service";
+import { GET as listPdf } from "@/app/api/communities/[communityId]/packing-lists/[listId]/pdf/route";
+import { GET as sharePdf } from "@/app/api/communities/[communityId]/cost-shares/[costShareId]/pdf/route";
+import { GET as eventPdf } from "@/app/api/communities/[communityId]/events/[eventId]/pdf/route";
+
+const session = vi.hoisted(() => ({ userId: null as string | null }));
+vi.mock("@/server/authorization", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/server/authorization")>();
+  return {
+    ...original,
+    requireAuthenticatedUser: async () => {
+      if (!session.userId)
+        throw new original.AuthorizationError("É necessário estar autenticado.", 401);
+      return { id: session.userId };
+    },
+  };
+});
+const text = (value: unknown) => JSON.stringify(value);
+const request = new Request("http://localhost/test");
+
+describe("exportação privada de PDFs", () => {
+  const suffix = randomUUID();
+  let owner = "",
+    member = "",
+    outsider = "",
+    communityId = "",
+    foreignId = "";
+  const event = (extra = {}) =>
+    prisma.event.create({
+      data: {
+        communityId,
+        createdById: owner,
+        title: "Chácara do fim de semana",
+        startsAt: new Date("2026-11-20T18:00:00Z"),
+        endsAt: new Date("2026-11-22T15:00:00Z"),
+        ...extra,
+      },
+    });
+  const list = (extra = {}) =>
+    prisma.packingList.create({
+      data: { communityId, createdById: owner, title: "Café da manhã", ...extra },
+    });
+  const share = (extra = {}) =>
+    prisma.costShare.create({
+      data: {
+        communityId,
+        createdById: owner,
+        title: "Compras do café",
+        participants: { create: [{ userId: owner }, { userId: member }] },
+        expenses: {
+          create: {
+            payerId: owner,
+            createdById: owner,
+            description: "Pão e café",
+            amount: 60,
+            purchasedAt: new Date("2026-11-20"),
+          },
+        },
+        ...extra,
+      },
+    });
+  beforeAll(async () => {
+    const users = await Promise.all(
+      ["Luiz", "Kelvin", "Externo"].map((name) =>
+        prisma.user.create({
+          data: { name, email: `pdf-${name}-${suffix}@test.local`, passwordHash: "unused" },
+        }),
+      ),
+    );
+    [owner, member, outsider] = users.map((u) => u.id);
+    communityId = (
+      await prisma.community.create({
+        data: {
+          name: "Turma dos passeios",
+          slug: `pdf-${suffix}`,
+          createdById: owner,
+          members: { create: [{ userId: owner, role: "OWNER" }, { userId: member }] },
+        },
+      })
+    ).id;
+    foreignId = (
+      await prisma.community.create({
+        data: {
+          name: "Comunidade privada",
+          slug: `pdf-foreign-${suffix}`,
+          createdById: outsider,
+          members: { create: { userId: outsider, role: "OWNER" } },
+        },
+      })
+    ).id;
+  });
+  afterAll(async () => {
+    await prisma.community.deleteMany({ where: { id: { in: [communityId, foreignId] } } });
+    await prisma.user.deleteMany({ where: { id: { in: [owner, member, outsider] } } });
+  });
+  it("mostra pessoa/casal, contato, quantidades, levado/a levar e itens a combinar", async () => {
+    const source = await list({
+      closed: true,
+      items: {
+        create: [
+          {
+            createdById: owner,
+            name: "Leite",
+            quantity: "2 litros",
+            responsibleUserId: owner,
+            responsibleLabel: "Luiz e Ana",
+            delivered: true,
+            note: "Sem lactose",
+          },
+          {
+            createdById: owner,
+            name: "Pão de queijo",
+            quantity: "1 kg",
+            responsibleUserId: member,
+            responsibleLabel: "Luiz e Ana",
+          },
+          { createdById: owner, name: "Gelo" },
+        ],
+      },
+    });
+    const report = await loadCommunityReport(member, communityId, "packing-lists", source.id);
+    const summary = report.summary.find((s) => s.title === "Quem leva o quê")!;
+    expect(summary.entries).toHaveLength(3);
+    expect(summary.entries.filter((e) => e.label === "Luiz e Ana")).toHaveLength(2);
+    expect(text(summary)).toContain("Contato: Luiz");
+    expect(text(summary)).toContain("Contato: Kelvin");
+    expect(text(summary)).toContain("Leite — 2 litros (levado)");
+    expect(text(summary)).toContain("Pão de queijo — 1 kg (a levar)");
+    expect(text(summary)).toContain("Gelo (a combinar)");
+    expect(text(report.details)).toContain("Sem lactose");
+    expect(text(report)).not.toContain("@test.local");
+  });
+  it("nega objetos abertos inclusive acessando a API diretamente e após reabrir", async () => {
+    session.userId = owner;
+    const l = await list();
+    const s = await share();
+    const e = await event();
+    for (const [kind, id] of [
+      ["packing-lists", l.id],
+      ["cost-shares", s.id],
+      ["events", e.id],
+    ] as const) {
+      const response = await reportPdfRoute(kind, Promise.resolve({ communityId, id }));
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: "REPORT_NOT_CLOSED" });
+    }
+    await prisma.packingList.update({ where: { id: l.id }, data: { closed: true } });
+    expect(
+      (await reportPdfRoute("packing-lists", Promise.resolve({ communityId, id: l.id }))).status,
+    ).toBe(200);
+    await prisma.packingList.update({ where: { id: l.id }, data: { closed: false } });
+    expect(
+      (await reportPdfRoute("packing-lists", Promise.resolve({ communityId, id: l.id }))).status,
+    ).toBe(409);
+  });
+  it("exige sessão, UUIDs válidos, membership atual e isolamento por comunidade", async () => {
+    const l = await list({ closed: true });
+    session.userId = null;
+    expect(
+      (await reportPdfRoute("packing-lists", Promise.resolve({ communityId, id: l.id }))).status,
+    ).toBe(401);
+    session.userId = owner;
+    expect(
+      (await reportPdfRoute("packing-lists", Promise.resolve({ communityId, id: "inválido" })))
+        .status,
+    ).toBe(400);
+    const s = await share();
+    const e = await event();
+    for (const [kind, id] of [
+      ["packing-lists", l.id],
+      ["cost-shares", s.id],
+      ["events", e.id],
+    ] as const) {
+      expect(
+        (await reportPdfRoute(kind, Promise.resolve({ communityId: foreignId, id }))).status,
+      ).toBe(404);
+      session.userId = outsider;
+      expect(
+        (await reportPdfRoute(kind, Promise.resolve({ communityId: foreignId, id }))).status,
+      ).toBe(404);
+      session.userId = owner;
+    }
+    const former = await prisma.user.create({
+      data: { name: "Revogado", email: `pdf-former-${suffix}@test.local`, passwordHash: "unused" },
+    });
+    try {
+      await prisma.communityMember.create({ data: { communityId, userId: former.id } });
+      await loadCommunityReport(former.id, communityId, "packing-lists", l.id);
+      await prisma.communityMember.delete({
+        where: { communityId_userId: { communityId, userId: former.id } },
+      });
+      await expect(
+        loadCommunityReport(former.id, communityId, "packing-lists", l.id),
+      ).rejects.toMatchObject({ status: 404 });
+    } finally {
+      await prisma.user.delete({ where: { id: former.id } });
+    }
+  });
+  it("gera download PDF válido nas três rotas, sem cache e com nome de arquivo seguro", async () => {
+    session.userId = member;
+    const l = await list({ closed: true, title: 'Café / "especial"' });
+    const s = await share();
+    await setCostShareStatus(owner, communityId, s.id, "CLOSED");
+    const e = await event({ status: "COMPLETED" });
+    const responses = [
+      await listPdf(request, { params: Promise.resolve({ communityId, listId: l.id }) }),
+      await sharePdf(request, { params: Promise.resolve({ communityId, costShareId: s.id }) }),
+      await eventPdf(request, { params: Promise.resolve({ communityId, eventId: e.id }) }),
+    ];
+    for (const response of responses) {
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("application/pdf");
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(response.headers.get("content-disposition")).toMatch(
+        /^attachment; filename="[a-zA-Z0-9-]+\.pdf"$/,
+      );
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      expect(Buffer.from(bytes.subarray(0, 5)).toString()).toBe("%PDF-");
+      const parsed = await PDFDocument.load(bytes);
+      expect(parsed.getPageCount()).toBeGreaterThanOrEqual(2);
+    }
+  });
+  it("preserva cotas e nomes do snapshot do rateio fechado", async () => {
+    const s = await share();
+    await setCostShareStatus(owner, communityId, s.id, "CLOSED");
+    const before = await getCostShare(member, communityId, s.id);
+    await prisma.communityMember.update({
+      where: { communityId_userId: { communityId, userId: owner } },
+      data: { displayName: "Outro nome" },
+    });
+    try {
+      const report = await loadCommunityReport(member, communityId, "cost-shares", s.id);
+      expect(text(report.summary)).toContain('"label":"Luiz"');
+      expect(text(report.summary)).toContain("30,00");
+      expect((await getCostShare(member, communityId, s.id)).calculation).toEqual(
+        before.calculation,
+      );
+      expect(text(report.details)).toContain("não comprova pagamento");
+      expect(text(report.details)).toContain("Pagador: Luiz");
+    } finally {
+      await prisma.communityMember.update({
+        where: { communityId_userId: { communityId, userId: owner } },
+        data: { displayName: null },
+      });
+    }
+  });
+  it("usa a conta fechada e não duplica sugestões de transferência em rateios vinculados", async () => {
+    const e = await event({
+      estimatedCost: 120,
+      rsvps: {
+        create: [
+          { userId: owner, status: "GOING" },
+          { userId: member, status: "GOING" },
+        ],
+      },
+    });
+    const s = await share({ eventId: e.id });
+    await changeEventAccount(owner, communityId, e.id, { action: "ENABLE" });
+    for (const [userId, amountCents] of [
+      [owner, 3000],
+      [member, 9000],
+    ] as const) {
+      await changeEventAccount(owner, communityId, e.id, {
+        action: "PAYMENT",
+        userId,
+        amountCents,
+        direction: "RECEIVED",
+        note: "Acerto",
+        revision: (await getEventAccount(owner, communityId, e.id)).revision,
+      });
+    }
+    await changeEventAccount(owner, communityId, e.id, {
+      action: "CLOSE",
+      revision: (await getEventAccount(owner, communityId, e.id)).revision,
+    });
+    await prisma.event.update({ where: { id: e.id }, data: { estimatedCost: 999 } });
+    const report = await loadCommunityReport(member, communityId, "events", e.id);
+    expect(text(report.summary)).toContain("Custo base: R$");
+    expect(text(report.summary)).toContain("120,00");
+    expect(text(report.summary)).not.toContain("999,00");
+    expect(text(report.details)).toContain("quitado");
+    expect(text(report.details)).toContain("Acerto centralizado na conta do evento");
+    expect(text(report.details)).not.toContain("Sugestão de transferência");
+    expect(
+      report.details.find((s) => s.title === "Histórico de pagamentos e reembolsos")?.entries,
+    ).toHaveLength(2);
+    expect((await getCostShare(member, communityId, s.id)).status).toBe("OPEN");
+  });
+  it("inclui todas as listas relacionadas, mesmo além da paginação da tela, e identifica abertas", async () => {
+    const e = await event({ status: "COMPLETED" });
+    await prisma.packingList.createMany({
+      data: Array.from({ length: 21 }, (_, i) => ({
+        title: `Lista ${i + 1}`,
+        communityId,
+        createdById: owner,
+        eventId: e.id,
+        closed: i !== 20,
+      })),
+    });
+    const report = await loadCommunityReport(member, communityId, "events", e.id);
+    expect(report.summary.filter((s) => s.title.endsWith("— Lista de itens"))).toHaveLength(21);
+    expect(text(report.summary)).toContain("Lista aberta — situação na emissão");
+    expect(text(report.summary)).toContain("Controle de pagamentos desabilitado");
+  });
+});

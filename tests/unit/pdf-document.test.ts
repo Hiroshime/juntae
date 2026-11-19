@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import { PDFDocument } from "pdf-lib";
+import { renderReportPdf, reportText, type CommunityReport } from "@/server/reports/document";
+const report: CommunityReport = {
+  title: "Café da manhã — Luiz e Ana",
+  category: "Lista de itens",
+  community: "Amigos da chácara",
+  generatedAt: new Date("2026-11-18T15:00:00Z"),
+  summary: [
+    {
+      title: "Quem leva o quê",
+      entries: [{ label: "Luiz e Ana", text: "Café e leite — 2 litros (levado)" }],
+    },
+  ],
+  details: [{ title: "Itens e observações", entries: [] }],
+};
+describe("documentos PDF", () => {
+  it("gera A4 legível com fonte incorporada, metadados e páginas separadas", async () => {
+    const bytes = await renderReportPdf(report);
+    const pdf = await PDFDocument.load(bytes);
+    expect(pdf.getTitle()).toBe(report.title);
+    expect(pdf.getAuthor()).toBe("Juntaê");
+    expect(pdf.getPageCount()).toBe(2);
+    expect(pdf.getPage(0).getWidth()).toBeCloseTo(595.28, 1);
+    expect(bytes.toString("latin1")).toContain("/FontFile2");
+  });
+  it("pagina notas longas e 300 itens sem falhar ou cortar o documento", async () => {
+    const pdf = await PDFDocument.load(
+      await renderReportPdf({
+        ...report,
+        details: [
+          {
+            title: "300 contribuições",
+            entries: Array.from({ length: 300 }, (_, i) => ({
+              label: `Item ${i + 1}`,
+              text: "Observação com acentos e quantidade. ".repeat(20),
+            })),
+          },
+        ],
+      }),
+    );
+    expect(pdf.getPageCount()).toBeGreaterThan(20);
+  });
+  it("preserva acentos e quebras de linha removendo apenas controles invisíveis", () => {
+    expect(reportText("Pão\nCafé\u0000\u0007\t2 litros")).toBe("Pão\nCafé\t2 litros");
+  });
+});
