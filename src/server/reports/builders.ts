@@ -29,6 +29,18 @@ export function packingReportSections(list: PackingListDetail) {
   }
   const summary: ReportSection[] = [
     {
+      title: "Conferência rápida",
+      entries: [
+        {
+          label: list.items.length
+            ? list.items
+                .map((item) => `${item.name}${item.quantity ? ` (${item.quantity})` : ""}`)
+                .join(", ")
+            : "Nenhum item cadastrado.",
+        },
+      ],
+    },
+    {
       title: "Lista de itens",
       entries: [
         {

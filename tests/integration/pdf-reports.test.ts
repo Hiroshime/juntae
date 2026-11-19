@@ -126,6 +126,12 @@ describe("exportação privada de PDFs", () => {
       },
     });
     const report = await loadCommunityReport(member, communityId, "packing-lists", source.id);
+    expect(report.summary[0].title).toBe("Conferência rápida");
+    const quick = text(report.summary[0]);
+    expect(quick).toContain("Leite (2 litros)");
+    expect(quick).toContain("Pão de queijo (1 kg)");
+    expect(quick).toContain("Gelo");
+    expect(quick).not.toMatch(/Luiz|Ana|Kelvin|levado|a combinar/);
     const summary = report.summary.find((s) => s.title === "Quem leva o quê")!;
     expect(summary.entries).toHaveLength(3);
     expect(summary.entries.filter((e) => e.label === "Luiz e Ana")).toHaveLength(2);

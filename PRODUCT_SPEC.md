@@ -3504,7 +3504,10 @@ confirma ou exclui registros e não substitui as páginas originais como fonte d
 - O download gera um arquivo PDF A4 real no servidor, com título, comunidade, data/hora de emissão,
   cabeçalho, páginas numeradas, resumo inicial e detalhamento a partir de nova página. Textos longos
   e todos os registros são paginados sem limitar o documento à página atual da interface.
-- Listas mostram totais e um resumo **Quem leva o quê**, agrupado por contato e nome de casal/grupo.
+- Listas começam com **Conferência rápida**: uma relação simples de todos os nomes dos itens e
+  quantidades entre parênteses quando informadas, sem responsáveis ou estados (ex.: `Bolo (2), Leite
+  (1), Frango`). Preservar as quantidades livres e contribuições repetidas, sem somar unidades distintas.
+- Depois, listas mostram totais e um resumo **Quem leva o quê**, agrupado por contato e nome de casal/grupo.
   Cada item indica quantidade e estado **Levado**, **A levar** ou **A combinar**. O detalhamento inclui
   observações, contato do grupo e indicação de responsável que saiu da comunidade. Fechamento não
   transforma automaticamente contribuições combinadas em entregas realizadas.

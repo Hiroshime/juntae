@@ -10,6 +10,18 @@ export type ChangelogEntry = {
 // O teste unitário falha quando uma nova versão é criada sem atualizar este histórico.
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.30.1",
+    releasedAt: "2026-11-18",
+    title: "Conferência rápida nas listas em PDF",
+    summary:
+      "Confira todos os itens logo no início do relatório, antes da divisão por responsável.",
+    highlights: [
+      "A seção Conferência rápida mostra somente nomes e quantidades, como Bolo (2), Leite (1), Frango.",
+      "Quantidades livres são preservadas e o resumo por pessoa ou casal e as observações continuam nas seções seguintes.",
+      "A conferência também aparece nas listas incluídas no relatório do evento.",
+    ],
+  },
+  {
     version: "0.30.0",
     releasedAt: "2026-11-18",
     title: "Relatórios em PDF",

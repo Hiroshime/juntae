@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
+import { packingReportSections } from "@/server/reports/builders";
+import type { PackingListDetail } from "@/server/services/packing-list-service";
 import { renderReportPdf, reportText, type CommunityReport } from "@/server/reports/document";
 const report: CommunityReport = {
   title: "Café da manhã — Luiz e Ana",
@@ -43,5 +45,66 @@ describe("documentos PDF", () => {
   });
   it("preserva acentos e quebras de linha removendo apenas controles invisíveis", () => {
     expect(reportText("Pão\nCafé\u0000\u0007\t2 litros")).toBe("Pão\nCafé\t2 litros");
+  });
+});
+
+describe("conferência rápida de itens no PDF", () => {
+  function list(items: Array<[string, string | null]>): PackingListDetail {
+    return {
+      id: "list",
+      title: "Café",
+      description: null,
+      eventId: null,
+      event: null,
+      closed: true,
+      canManage: true,
+      items: items.map(([name, quantity], index) => ({
+        id: String(index),
+        name,
+        quantity,
+        note: "Observação detalhada",
+        responsibleUserId: "owner",
+        responsibleLabel: "Luiz e Ana",
+        responsibleName: "Luiz",
+        responsibleIsMember: true,
+        delivered: true,
+        mine: true,
+        canEdit: true,
+      })),
+    };
+  }
+  it("começa com nomes e quantidades e mantém o detalhamento por responsável depois", () => {
+    const report = packingReportSections(
+      list([
+        ["Bolo", "2"],
+        ["Leite", "1"],
+        ["Frango", null],
+      ]),
+    );
+    expect(report.summary[0]).toEqual({
+      title: "Conferência rápida",
+      entries: [{ label: "Bolo (2), Leite (1), Frango" }],
+    });
+    expect(
+      report.summary.find((section) => section.title === "Quem leva o quê")?.entries[0].label,
+    ).toBe("Luiz e Ana");
+    expect(JSON.stringify(report.details)).toContain("Observação detalhada");
+  });
+  it("preserva contribuições repetidas e quantidades livres sem inventar uma soma", () => {
+    const report = packingReportSections(
+      list([
+        ["Leite", "2 litros"],
+        ["Leite", "1 caixa"],
+        ["Bolo", "2 fatias"],
+      ]),
+    );
+    expect(report.summary[0].entries[0].label).toBe(
+      "Leite (2 litros), Leite (1 caixa), Bolo (2 fatias)",
+    );
+  });
+  it("identifica listas vazias sem inventar itens ou quantidades", () => {
+    expect(packingReportSections(list([])).summary[0].entries).toEqual([
+      { label: "Nenhum item cadastrado." },
+    ]);
   });
 });
