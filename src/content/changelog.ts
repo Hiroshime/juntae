@@ -10,6 +10,20 @@ export type ChangelogEntry = {
 // O teste unitário falha quando uma nova versão é criada sem atualizar este histórico.
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.32.0",
+    releasedAt: "2026-11-30",
+    title: "Conclusão de eventos e PDF para conferência",
+    summary:
+      "Conclua o evento para conferir o PDF e mantenha a conta aberta até terminar os pagamentos e reembolsos.",
+    highlights: [
+      "Criadores e administradores podem concluir eventos publicados pelo botão Concluir evento, com confirmação.",
+      "O PDF fica disponível para todos os membros mesmo com valores pendentes, identificando a conta aberta como provisória.",
+      "Pagamentos e reembolsos continuam disponíveis após a conclusão; o fechamento da conta exige todos os saldos zerados.",
+      "Dados e presenças são preservados, e novas respostas, edição e cancelamento do evento ficam bloqueados.",
+      "Concluir não fecha automaticamente listas, rateios ou votações vinculadas.",
+    ],
+  },
+  {
     version: "0.31.1",
     releasedAt: "2026-11-29",
     title: "Compras por pessoa nos relatórios",

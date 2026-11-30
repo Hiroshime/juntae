@@ -6,6 +6,7 @@ import { loadCommunityReport } from "@/server/reports/service";
 import { reportPdfRoute } from "@/server/reports/route";
 import { getCostShare, setCostShareStatus } from "@/server/services/cost-share-service";
 import { getEventAccount, changeEventAccount } from "@/server/services/event-account-service";
+import { POST as completeEventRoute } from "@/app/api/communities/[communityId]/events/[eventId]/complete/route";
 import { GET as listPdf } from "@/app/api/communities/[communityId]/packing-lists/[listId]/pdf/route";
 import { GET as sharePdf } from "@/app/api/communities/[communityId]/cost-shares/[costShareId]/pdf/route";
 import { GET as eventPdf } from "@/app/api/communities/[communityId]/events/[eventId]/pdf/route";
@@ -341,6 +342,125 @@ describe("exportação privada de PDFs", () => {
       });
     }
   });
+  it("protege a API de conclusão por sessão, origem, UUIDs, organização e revogação", async () => {
+    const e = await event();
+    const context = { params: Promise.resolve({ communityId, eventId: e.id }) };
+    const post = () => new Request("http://localhost/test", { method: "POST" });
+    session.userId = null;
+    expect((await completeEventRoute(post(), context)).status).toBe(401);
+    session.userId = owner;
+    expect(
+      (
+        await completeEventRoute(
+          new Request("http://localhost/test", {
+            method: "POST",
+            headers: { origin: "https://foreign.test" },
+          }),
+          context,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await completeEventRoute(post(), {
+          params: Promise.resolve({ communityId, eventId: "invalid" }),
+        })
+      ).status,
+    ).toBe(400);
+    session.userId = member;
+    expect((await completeEventRoute(post(), context)).status).toBe(403);
+    session.userId = outsider;
+    expect((await completeEventRoute(post(), context)).status).toBe(404);
+    expect(
+      (
+        await completeEventRoute(post(), {
+          params: Promise.resolve({ communityId: foreignId, eventId: e.id }),
+        })
+      ).status,
+    ).toBe(404);
+    await prisma.communityMember.create({ data: { userId: outsider, communityId, role: "ADMIN" } });
+    await prisma.communityMember.delete({
+      where: { communityId_userId: { userId: outsider, communityId } },
+    });
+    expect((await completeEventRoute(post(), context)).status).toBe(404);
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: e.id } })).status).toBe(
+      "PUBLISHED",
+    );
+    session.userId = owner;
+    const response = await completeEventRoute(post(), context);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ event: { id: e.id, status: "COMPLETED" } });
+  });
+
+  it("libera PDF ao concluir com saldo pendente e permite pagar, reembolsar e fechar depois", async () => {
+    const e = await event({
+      estimatedCost: 120,
+      rsvps: { create: [owner, member].map((userId) => ({ userId, status: "GOING" })) },
+    });
+    const s = await share({ eventId: e.id });
+    const l = await list({ eventId: e.id });
+    await changeEventAccount(owner, communityId, e.id, { action: "ENABLE" });
+    await changeEventAccount(owner, communityId, e.id, {
+      action: "PAYMENT",
+      note: "Acerto do evento",
+      userId: owner,
+      amountCents: 4000,
+      direction: "RECEIVED",
+      revision: (await getEventAccount(owner, communityId, e.id)).revision,
+    });
+    const before = await getEventAccount(owner, communityId, e.id);
+    session.userId = owner;
+    expect(
+      (
+        await completeEventRoute(new Request("http://localhost/test", { method: "POST" }), {
+          params: Promise.resolve({ communityId, eventId: e.id }),
+        })
+      ).status,
+    ).toBe(200);
+    const after = await getEventAccount(owner, communityId, e.id);
+    expect(after).toEqual(before);
+    expect(after.summary).toMatchObject({ pendingCents: 9000, refundableCents: 1000 });
+    const report = await loadCommunityReport(member, communityId, "events", e.id);
+    expect(text(report)).toContain("Evento concluído");
+    expect(text(report)).toContain("Conta aberta — valores provisórios na emissão");
+    const pdf = await eventPdf(request, {
+      params: Promise.resolve({ communityId, eventId: e.id }),
+    });
+    expect(pdf.status).toBe(200);
+    expect((await PDFDocument.load(await pdf.arrayBuffer())).getPageCount()).toBeGreaterThan(1);
+    await expect(
+      changeEventAccount(owner, communityId, e.id, { action: "CLOSE", revision: after.revision }),
+    ).rejects.toMatchObject({ code: "ACCOUNT_PENDING" });
+    for (const [userId, amountCents, direction] of [
+      [owner, 1000, "REFUNDED"],
+      [member, 9000, "RECEIVED"],
+    ] as const) {
+      await changeEventAccount(owner, communityId, e.id, {
+        action: "PAYMENT",
+        note: "Acerto do evento",
+        userId,
+        amountCents,
+        direction,
+        revision: (await getEventAccount(owner, communityId, e.id)).revision,
+      });
+    }
+    await changeEventAccount(owner, communityId, e.id, {
+      action: "CLOSE",
+      revision: (await getEventAccount(owner, communityId, e.id)).revision,
+    });
+    expect((await getEventAccount(member, communityId, e.id)).closedAt).not.toBeNull();
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: e.id } })).status).toBe(
+      "COMPLETED",
+    );
+    expect((await prisma.packingList.findUniqueOrThrow({ where: { id: l.id } })).closed).toBe(
+      false,
+    );
+    expect((await getCostShare(owner, communityId, s.id)).status).toBe("OPEN");
+    expect(
+      text((await loadCommunityReport(member, communityId, "events", e.id)).summary),
+    ).toContain("Conta fechada — valores preservados no fechamento");
+  });
+
   it("usa a conta fechada e não duplica sugestões de transferência em rateios vinculados", async () => {
     const e = await event({
       estimatedCost: 120,

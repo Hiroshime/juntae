@@ -99,6 +99,13 @@ export default async function EventPage({
               Criar votação
             </Link>
           </div>
+          {event.status === "COMPLETED" && (
+            <p className="muted event-notice">
+              Evento concluído. O PDF está disponível para conferência.
+              {!account.closedAt &&
+                " A conta pode continuar aberta até o acerto dos pagamentos e reembolsos."}
+            </p>
+          )}
           {event.status === "CANCELLED" && (
             <div className="error event-notice">
               Este evento foi cancelado. As informações e respostas foram preservadas.

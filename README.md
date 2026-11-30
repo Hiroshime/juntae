@@ -764,6 +764,10 @@ e-mails/fotos e são apagados com a comunidade; quem sai dela perde acesso norma
 
 Use **Exportar PDF** após fechar uma lista ou rateio, ou quando o evento estiver concluído ou sua
 conta financeira estiver fechada. Qualquer membro da comunidade pode baixar o relatório autenticado.
+Para concluir, o criador ou administrador usa **Concluir evento** no topo da página e confirma a ação.
+Isso libera o PDF para conferência mesmo com pagamentos pendentes. A conta continua aberta para
+recebimentos e reembolsos e pode ser fechada depois de quitar todos os saldos. Concluir encerra novas
+respostas de presença e a edição do evento, preservando os registros e contribuições vinculadas.
 O arquivo A4 traz resumo primeiro e detalhamento depois, data/hora de emissão e páginas numeradas.
 
 Listas começam com **Conferência rápida**, uma relação simples como `Bolo (2), Leite (1), Frango`,

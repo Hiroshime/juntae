@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { PDFDocument } from "pdf-lib";
 import { PrismaClient } from "@prisma/client";
 import { hash } from "bcryptjs";
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect } from "@playwright/test";
 
-test("conta do evento: habilitar, registrar parcelas e reembolso, fechar e reabrir", async ({
+test("concluir evento, conferir PDF e acertar a conta com parcelas e reembolso", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -81,6 +83,36 @@ test("conta do evento: habilitar, registrar parcelas e reembolso, fechar e reabr
     const account = page.locator("#conta");
     await expect(account.getByText("Controle de pagamentos habilitado.")).toBeVisible();
     const money = (value: string) => new RegExp(`R\\$\\s*${value}`);
+    await expect(page.getByRole("button", { name: "Exportar PDF", exact: true })).toHaveCount(0);
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await page.getByRole("button", { name: "Concluir evento", exact: true }).click();
+    await expect(page.locator(".event-status")).toHaveText("Publicado");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page
+      .locator(".event-detail-heading")
+      .screenshot({ path: test.info().outputPath("concluir-evento-mobile.png") });
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Concluir evento", exact: true }).click();
+    await expect(page.locator(".event-status")).toHaveText("Concluído");
+    await expect(page.getByRole("button", { name: "Concluir evento", exact: true })).toHaveCount(0);
+    await expect(page.locator(".event-actions")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Editar", exact: true })).toHaveCount(0);
+    await expect(page.getByText("Você vai?", { exact: true })).toHaveCount(0);
+    await page
+      .locator(".event-detail-heading")
+      .screenshot({ path: test.info().outputPath("evento-concluido-mobile.png") });
+    const downloadPdf = async (filename: string) => {
+      const pendingDownload = page.waitForEvent("download");
+      await page.getByRole("button", { name: "Exportar PDF", exact: true }).click();
+      const download = await pendingDownload;
+      expect(await download.failure()).toBeNull();
+      const path = test.info().outputPath(filename);
+      await download.saveAs(path);
+      expect((await PDFDocument.load(await readFile(path))).getPageCount()).toBeGreaterThan(1);
+    };
+    await downloadPdf("evento-concluido-conta-aberta.pdf");
+    await page.reload();
+    await expect(page.locator(".event-status")).toHaveText("Concluído");
     const person0 = account.getByRole("article", { name: "Conta de Conta Pessoa 0", exact: true });
     await expect(person0.locator(".account-due")).toContainText(money("120,00"));
     const person2 = account.getByRole("article", { name: "Conta de Conta Pessoa 2", exact: true });
@@ -119,6 +151,8 @@ test("conta do evento: habilitar, registrar parcelas e reembolso, fechar e reabr
     await expect(account.getByText("Conta do evento fechada.", { exact: true })).toBeVisible();
     await page.reload();
     await expect(account.getByText("Fechada", { exact: true })).toBeVisible();
+    await expect(page.locator(".event-status")).toHaveText("Concluído");
+    await downloadPdf("evento-concluido-conta-fechada.pdf");
     await account.getByRole("button", { name: "Reabrir conta" }).click();
     await expect(account.getByText("Conta reaberta e recalculada.")).toBeVisible();
     expect(errors).toEqual([]);

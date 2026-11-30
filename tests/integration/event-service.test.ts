@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db/prisma";
 import {
   cancelEvent,
+  completeEvent,
   createEvent,
   getEvent,
   listCalendarEvents,
@@ -252,6 +253,85 @@ describe("event services", () => {
     expect(second).toMatchObject({ goingCount: 2, remainingSpots: 0, limitReached: true });
     const detail = await getEvent(ownerId, communityId, event.id);
     expect(detail.estimatedCostPerConfirmed).toBe(17.5);
+  });
+
+  it("permite concluir ao criador, owner e admin, mas exige participação e autorização", async () => {
+    for (const actorId of [memberId, ownerId, adminId]) {
+      const event = await createEvent(memberId, communityId, baseInput);
+      await expect(completeEvent(actorId, communityId, event.id)).resolves.toMatchObject({
+        status: "COMPLETED",
+      });
+    }
+    const event = await createEvent(ownerId, communityId, baseInput);
+    await expect(completeEvent(memberId, communityId, event.id)).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(completeEvent(outsiderId, communityId, event.id)).rejects.toMatchObject({
+      status: 404,
+    });
+    expect((await getEvent(ownerId, communityId, event.id)).status).toBe("PUBLISHED");
+  });
+
+  it("conclui sem apagar presenças e bloqueia edição, cancelamento e novas respostas", async () => {
+    const event = await createEvent(ownerId, communityId, baseInput);
+    await setEventRsvp(memberId, communityId, event.id, { status: "GOING", attendanceDates: null });
+    await completeEvent(ownerId, communityId, event.id);
+    await expect(completeEvent(adminId, communityId, event.id)).resolves.toMatchObject({
+      status: "COMPLETED",
+    });
+    await expect(updateEvent(ownerId, communityId, event.id, baseInput)).rejects.toMatchObject({
+      code: "EVENT_COMPLETED",
+    });
+    await expect(cancelEvent(ownerId, communityId, event.id)).rejects.toMatchObject({
+      code: "EVENT_COMPLETED",
+    });
+    await expect(
+      setEventRsvp(memberId, communityId, event.id, { status: "NOT_GOING", attendanceDates: null }),
+    ).rejects.toMatchObject({ code: "RSVP_CLOSED" });
+    await expect(
+      setEventRsvpByAdmin(adminId, communityId, event.id, memberId, { status: "NOT_GOING" }),
+    ).rejects.toMatchObject({ code: "RSVP_CLOSED" });
+    expect(
+      await prisma.eventRsvp.findUnique({
+        where: { eventId_userId: { eventId: event.id, userId: memberId } },
+      }),
+    ).toMatchObject({ status: "GOING" });
+    const cancelled = await createEvent(ownerId, communityId, baseInput);
+    await cancelEvent(ownerId, communityId, cancelled.id);
+    await expect(completeEvent(ownerId, communityId, cancelled.id)).rejects.toMatchObject({
+      code: "EVENT_CANCELLED",
+    });
+    const draft = await prisma.event.create({
+      data: {
+        communityId,
+        createdById: ownerId,
+        title: "Rascunho",
+        startsAt: new Date(baseInput.startsAt),
+        status: "DRAFT",
+      },
+    });
+    await expect(completeEvent(ownerId, communityId, draft.id)).rejects.toMatchObject({
+      code: "EVENT_NOT_PUBLISHED",
+    });
+  });
+
+  it("serializa conclusão e cancelamento concorrentes sem sobrescrever o estado final", async () => {
+    const event = await createEvent(ownerId, communityId, baseInput);
+    const results = await Promise.allSettled([
+      completeEvent(ownerId, communityId, event.id),
+      cancelEvent(adminId, communityId, event.id),
+    ]);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    const winner = results.find((result) => result.status === "fulfilled");
+    expect((await getEvent(ownerId, communityId, event.id)).status).toBe(
+      winner?.status === "fulfilled" ? winner.value.status : null,
+    );
+    const repeated = await createEvent(ownerId, communityId, baseInput);
+    const completed = await Promise.all([
+      completeEvent(ownerId, communityId, repeated.id),
+      completeEvent(adminId, communityId, repeated.id),
+    ]);
+    expect(completed.every((item) => item.status === "COMPLETED")).toBe(true);
   });
 
   it("impede novas respostas depois do cancelamento sem apagar as anteriores", async () => {

@@ -73,6 +73,32 @@ export function EventActions({
     router.refresh();
   }
 
+  async function complete() {
+    if (
+      !window.confirm(
+        "Concluir este evento? Novas confirmações de presença e a edição do evento serão encerradas. O PDF ficará disponível para conferência; pagamentos e fechamento da conta poderão ser feitos depois.",
+      )
+    )
+      return;
+    setPending(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/communities/${communityId}/events/${eventId}/complete`, {
+        method: "POST",
+      });
+      const result = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        setError(result.error ?? "Não foi possível concluir o evento.");
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError("Não foi possível concluir o evento. Confira sua conexão e tente novamente.");
+    } finally {
+      setPending(false);
+    }
+  }
+
   async function cancel() {
     if (!window.confirm("Cancelar este evento? As respostas serão preservadas.")) return;
     setPending(true);
@@ -88,6 +114,8 @@ export function EventActions({
     }
     router.refresh();
   }
+
+  if (!acceptsRsvp) return null;
 
   return (
     <div className="event-actions">
@@ -154,10 +182,16 @@ export function EventActions({
           {acceptsRsvp && (
             <button
               className="button secondary"
+              disabled={pending}
               onClick={() => router.push(`/app/${communitySlug}/events/${eventId}/edit`)}
               type="button"
             >
               Editar
+            </button>
+          )}
+          {acceptsRsvp && (
+            <button className="button" disabled={pending} onClick={complete} type="button">
+              {pending ? "Aguarde…" : "Concluir evento"}
             </button>
           )}
           {acceptsRsvp && (

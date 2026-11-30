@@ -36,9 +36,13 @@ const eventListSelection = {
   rsvps: { select: { userId: true, status: true } },
 } satisfies Prisma.EventSelect;
 
-async function requireMembership(userId: string, communityId: string) {
+async function requireMembership(
+  userId: string,
+  communityId: string,
+  db: Prisma.TransactionClient = prisma,
+) {
   return assertFound(
-    await prisma.communityMember.findUnique({
+    await db.communityMember.findUnique({
       where: { communityId_userId: { communityId, userId } },
       select: { role: true },
     }),
@@ -323,10 +327,15 @@ export async function getEvent(userId: string, communityId: string, eventId: str
   };
 }
 
-async function requireManageableEvent(userId: string, communityId: string, eventId: string) {
-  const membership = await requireMembership(userId, communityId);
+async function requireManageableEvent(
+  userId: string,
+  communityId: string,
+  eventId: string,
+  db: Prisma.TransactionClient = prisma,
+) {
+  const membership = await requireMembership(userId, communityId, db);
   const event = assertFound(
-    await prisma.event.findFirst({ where: { id: eventId, communityId } }),
+    await db.event.findFirst({ where: { id: eventId, communityId } }),
     "Evento não encontrado.",
   );
   assertCanManageEvent(userId, membership.role, event);
@@ -353,15 +362,12 @@ export async function updateEvent(
     event.allDay !== input.allDay;
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Event" WHERE "id" = ${eventId}::uuid FOR UPDATE`;
-    const current = await tx.event.findUniqueOrThrow({
-      where: { id: eventId },
-      select: {
-        currency: true,
-        billingMode: true,
-        accountClosedAt: true,
-        billingParticipants: true,
-      },
-    });
+    // Recheck after the row lock: completion or cancellation may have won a concurrent request.
+    const current = await requireManageableEvent(userId, communityId, eventId, tx);
+    if (current.status === "COMPLETED")
+      throw new AppError("Eventos concluídos não podem ser editados.", 409, "EVENT_COMPLETED");
+    if (current.status === "CANCELLED")
+      throw new AppError("Eventos cancelados não podem ser editados.", 409, "EVENT_CANCELLED");
     if (
       current.currency !== input.currency &&
       (await tx.eventPayment.count({ where: { eventId } }))
@@ -429,13 +435,37 @@ export async function updateEvent(
   });
 }
 
+async function finishEvent(
+  userId: string,
+  communityId: string,
+  eventId: string,
+  status: "COMPLETED" | "CANCELLED",
+) {
+  return prisma.$transaction(async (tx) => {
+    // Share the event lock with edits, RSVPs and account mutations; terminal states cannot overwrite each other.
+    await tx.$queryRaw`SELECT "id" FROM "Event" WHERE "id" = ${eventId}::uuid AND "communityId" = ${communityId}::uuid FOR UPDATE`;
+    const event = await requireManageableEvent(userId, communityId, eventId, tx);
+    if (event.status === status) return event;
+    if (event.status === "COMPLETED")
+      throw new AppError("Eventos concluídos não podem ser cancelados.", 409, "EVENT_COMPLETED");
+    if (event.status === "CANCELLED")
+      throw new AppError("Eventos cancelados não podem ser concluídos.", 409, "EVENT_CANCELLED");
+    if (status === "COMPLETED" && event.status !== "PUBLISHED")
+      throw new AppError(
+        "Apenas eventos publicados podem ser concluídos.",
+        409,
+        "EVENT_NOT_PUBLISHED",
+      );
+    return tx.event.update({ where: { id: eventId }, data: { status } });
+  });
+}
+
 export async function cancelEvent(userId: string, communityId: string, eventId: string) {
-  const event = await requireManageableEvent(userId, communityId, eventId);
-  if (event.status === "COMPLETED") {
-    throw new AppError("Eventos concluídos não podem ser cancelados.", 409, "EVENT_COMPLETED");
-  }
-  if (event.status === "CANCELLED") return event;
-  return prisma.event.update({ where: { id: eventId }, data: { status: "CANCELLED" } });
+  return finishEvent(userId, communityId, eventId, "CANCELLED");
+}
+
+export async function completeEvent(userId: string, communityId: string, eventId: string) {
+  return finishEvent(userId, communityId, eventId, "COMPLETED");
 }
 
 export async function setEventRsvp(
@@ -446,6 +476,7 @@ export async function setEventRsvp(
 ) {
   return prisma.$transaction(
     async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Event" WHERE "id" = ${eventId}::uuid AND "communityId" = ${communityId}::uuid FOR UPDATE`;
       const membership = await tx.communityMember.findUnique({
         where: { communityId_userId: { communityId, userId } },
         select: { userId: true },
@@ -532,6 +563,7 @@ export async function setEventRsvpByAdmin(
 ) {
   return prisma.$transaction(
     async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Event" WHERE "id" = ${eventId}::uuid AND "communityId" = ${communityId}::uuid FOR UPDATE`;
       const [actor, target, event] = await Promise.all([
         tx.communityMember.findUnique({
           where: { communityId_userId: { communityId, userId: actorId } },

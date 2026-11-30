@@ -593,6 +593,15 @@ COMPLETED
 
 No MVP, `DRAFT` pode ser omitido da UI se simplificar a entrega.
 
+Na página de um evento publicado, o criador, OWNER ou ADMIN pode usar **Concluir evento**, após
+confirmação explícita. A transição para `COMPLETED` preserva dados e presenças, bloqueia edição do
+evento, cancelamento e novas respostas de presença, e libera **Exportar PDF** para os membros.
+Não exige pagamentos quitados nem encerra a conta, listas, rateios ou votações vinculadas. A conta
+continua permitindo recebimentos e reembolsos; pode ser fechada depois, com todos os saldos zerados.
+O PDF de conta aberta identifica valores provisórios na emissão. A conclusão é idempotente e
+serializada com edição, cancelamento, presenças e operações financeiras. Eventos cancelados ou
+rascunhos não podem ser concluídos. O término da data não conclui o evento automaticamente.
+
 ## 10.3 RSVP
 
 Enum:
