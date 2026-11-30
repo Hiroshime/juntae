@@ -10,6 +10,19 @@ export type ChangelogEntry = {
 // O teste unitário falha quando uma nova versão é criada sem atualizar este histórico.
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.32.1",
+    releasedAt: "2026-11-30",
+    title: "Conta mais clara no relatório do evento",
+    summary:
+      "Entenda os custos, pagamentos e créditos de cada pessoa no PDF do evento, com o resultado em destaque.",
+    highlights: [
+      "Cada componente aparece em sua própria linha, com + para custos e reembolsos recebidos e − para compras pagas, pagamentos e créditos do Fundão.",
+      "O resultado informa Falta pagar, Tem a receber ou Quitado, sem depender de saldo positivo ou negativo.",
+      "O resumo distingue valores que faltam receber dos participantes e reembolsar a eles; o histórico identifica pagamentos à organização e reembolsos à pessoa.",
+      "Cálculos e valores preservados no fechamento permanecem iguais.",
+    ],
+  },
+  {
     version: "0.32.0",
     releasedAt: "2026-11-30",
     title: "Conclusão de eventos e PDF para conferência",
