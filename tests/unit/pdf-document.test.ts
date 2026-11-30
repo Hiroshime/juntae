@@ -14,7 +14,18 @@ const report: CommunityReport = {
       entries: [{ label: "Luiz e Ana", text: "Café e leite — 2 litros (levado)" }],
     },
   ],
-  details: [{ title: "Itens e observações", entries: [] }],
+  details: [
+    {
+      title: "Conta por pessoa",
+      entries: [
+        {
+          label: "Luiz",
+          text: "Sua parte no custo do evento: + R$ 50,00",
+          result: "Falta pagar: R$ 50,00",
+        },
+      ],
+    },
+  ],
 };
 describe("documentos PDF", () => {
   it("gera A4 legível com fonte incorporada, metadados e páginas separadas", async () => {

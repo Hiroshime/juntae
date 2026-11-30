@@ -776,6 +776,10 @@ combinar** e observações. Fechar não marca os itens como levados. Rateios mos
 saldos e períodos. O detalhamento agrupa as compras por pessoa, com seus itens, valores e datas e
 **Total comprado** ao final de cada comprador. Eventos reúnem presenças informadas, financeiro e todas
 as listas/rateios vinculados, usando esse mesmo agrupamento das compras.
+Na conta por pessoa do evento, cada custo aparece com `+` e cada abatimento com `−`, identificando
+compras pagas pela pessoa, pagamentos à organização, crédito do Fundão e reembolsos já recebidos.
+O resultado em destaque informa **Falta pagar**, **Tem a receber** ou **Quitado**. Reembolsos reduzem
+o crédito da pessoa; o relatório explica os sinais e preserva os cálculos e valores fechados.
 Valores preservados no fechamento vêm dos snapshots existentes. Conta ou contribuições ainda abertas
 ficam identificadas como provisórias, e o acerto do evento não repete cobranças isoladas dos rateios.
 

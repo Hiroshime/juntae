@@ -205,7 +205,7 @@ export function accountReportSections(account: EventAccountView): {
             label: account.closedAt
               ? "Conta fechada — valores preservados no fechamento"
               : "Conta aberta — valores provisórios na emissão",
-            text: `Custo base: ${m(s.eventCostCents)}\nRateios: ${m(s.sharesTotalCents)}\nTotal: ${m(s.totalCents)}\nCréditos do Fundão: ${m(s.fundCreditsTotalCents)}\nPendente: ${m(s.pendingCents)} · A reembolsar: ${m(s.refundableCents)}${s.unallocatedCents ? `\nValor sem divisão: ${m(s.unallocatedCents)}` : ""}`,
+            text: `Custo do evento: ${m(s.eventCostCents)}\nDespesas dos rateios vinculados: ${m(s.sharesTotalCents)}\nCusto total do evento e rateios: ${m(s.totalCents)}\nCréditos do Fundão aplicados: ${m(s.fundCreditsTotalCents)}\nFalta receber dos participantes: ${m(s.pendingCents)}\nFalta reembolsar aos participantes: ${m(s.refundableCents)}${s.unallocatedCents ? `\nValor sem divisão: ${m(s.unallocatedCents)}` : ""}`,
           },
           ...account.issues.map((issue) => ({ label: "Pendência financeira", text: issue })),
         ],
@@ -214,13 +214,32 @@ export function accountReportSections(account: EventAccountView): {
     details: [
       {
         title: "Conta por pessoa",
-        entries: s.people.map((p) => ({
-          label: p.name,
-          text: `Custo base: ${m(p.eventShareCents)} · Rateios: ${m(p.costSharesCents)}\nCompras adiantadas: ${m(p.purchasesCents)} · Recebimentos: ${m(p.receivedCents)}\nFundão: ${m(p.fundCreditCents)} · Reembolsos: ${m(p.refundedCents)}\nSaldo: ${p.dueCents > 0 ? `a pagar ${m(p.dueCents)}` : p.dueCents < 0 ? `a receber ${m(-p.dueCents)}` : "quitado"}`,
-        })),
+        entries: [
+          {
+            label: "Como ler esta conta",
+            text: "+ aumenta o valor a pagar; − abate o valor a pagar.\nReembolsos já recebidos reduzem o crédito da pessoa. O resultado abaixo já considera todos os lançamentos.",
+          },
+          ...s.people.map((p) => ({
+            label: p.name,
+            text: [
+              `Sua parte no custo do evento: + ${m(p.eventShareCents)}`,
+              `Sua parte nas despesas dos rateios: + ${m(p.costSharesCents)}`,
+              `Compras pagas por você nos rateios: − ${m(p.purchasesCents)}`,
+              `Pagamentos realizados à organização: − ${m(p.receivedCents)}`,
+              `Crédito do Fundão aplicado: − ${m(p.fundCreditCents)}`,
+              `Reembolsos já recebidos por você: + ${m(p.refundedCents)}`,
+            ].join("\n"),
+            result:
+              p.dueCents > 0
+                ? `Falta pagar: ${m(p.dueCents)}`
+                : p.dueCents < 0
+                  ? `Tem a receber: ${m(-p.dueCents)}`
+                  : "Quitado — não há valor a pagar ou a receber.",
+          })),
+        ],
       },
       {
-        title: "Custo base por período",
+        title: "Custo do evento por período",
         entries: s.periods.map((period) => ({
           label: `${period.label}: ${m(period.amountCents)}`,
           text:
@@ -235,7 +254,7 @@ export function accountReportSections(account: EventAccountView): {
       {
         title: "Histórico de pagamentos e reembolsos",
         entries: account.payments.map((payment) => ({
-          label: `${payment.name} · ${payment.direction === "RECEIVED" ? "Recebimento" : "Reembolso"} · ${m(payment.amountCents)}${payment.voidedAt ? " · ANULADO" : ""}`,
+          label: `${payment.name} · ${payment.direction === "RECEIVED" ? "Pagamento à organização" : "Reembolso à pessoa"} · ${m(payment.amountCents)}${payment.voidedAt ? " · ANULADO" : ""}`,
           text: `Registrado por ${payment.recordedBy} em ${new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(payment.createdAt))}${payment.note ? `\nObservação: ${payment.note}` : ""}${payment.voidedAt ? `\nAnulado por ${payment.voidedBy}` : ""}`,
         })),
       },

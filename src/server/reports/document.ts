@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import PDFDocument from "pdfkit";
 
-export type ReportEntry = { label: string; text?: string };
+export type ReportEntry = { label: string; text?: string; result?: string };
 export type ReportSection = { title: string; entries: ReportEntry[] };
 export type CommunityReport = {
   title: string;
@@ -68,7 +68,21 @@ export async function renderReportPdf(report: CommunityReport): Promise<Buffer> 
       const entries = section.entries.length ? section.entries : [{ label: "Nenhum registro." }];
       for (const entry of entries) {
         doc.font("bold").fontSize(10);
-        space(Math.min(doc.heightOfString(reportText(entry.label), { width }) + 34, 110));
+        const labelHeight = doc.heightOfString(reportText(entry.label), { width, lineGap: 2 });
+        let requiredHeight = Math.min(labelHeight + 34, 110);
+        if (entry.result) {
+          // Keep a person's short account and result together when they fit on one page.
+          doc.font("regular").fontSize(9);
+          const textHeight = entry.text
+            ? doc.heightOfString(reportText(entry.text), { width, lineGap: 3 }) + 3
+            : 0;
+          doc.font("bold").fontSize(10);
+          requiredHeight = Math.min(
+            labelHeight + textHeight + doc.heightOfString(reportText(entry.result), { width }) + 30,
+            doc.page.height - 140,
+          );
+        }
+        space(requiredHeight);
         doc.fillColor("#24342f").text(reportText(entry.label), 48, doc.y, { width, lineGap: 2 });
         if (entry.text) {
           doc
@@ -76,6 +90,13 @@ export async function renderReportPdf(report: CommunityReport): Promise<Buffer> 
             .fontSize(9)
             .fillColor("#43544d")
             .text(reportText(entry.text), 48, doc.y + 3, { width, lineGap: 3 });
+        }
+        if (entry.result) {
+          doc
+            .font("bold")
+            .fontSize(10)
+            .fillColor("#24342f")
+            .text(reportText(entry.result), 48, doc.y + 6, { width, lineGap: 2 });
         }
         doc.moveDown(0.8);
       }

@@ -3560,6 +3560,14 @@ confirma ou exclui registros e não substitui as páginas originais como fonte d
   vinculados. Conta fechada usa seu snapshot; valores de conta aberta e contribuições vinculadas
   ainda abertas são identificados como situação na emissão. Concluir um evento não fecha suas listas,
   rateios ou conta automaticamente. RSVP não comprova comparecimento.
+- Na conta por pessoa do PDF do evento, usar linguagem da perspectiva do participante e uma linha
+  por componente: **Sua parte no custo do evento** e **Sua parte nas despesas dos rateios** com `+`;
+  **Compras pagas por você nos rateios**, **Pagamentos realizados à organização** e **Crédito do
+  Fundão aplicado** com `−`; **Reembolsos já recebidos por você** com `+`. Explicar os sinais e que
+  reembolsos reduzem o crédito da pessoa. Destacar o resultado como **Falta pagar**, **Tem a receber**
+  ou **Quitado**, sem depender de saldo positivo/negativo. No resumo geral, explicitar os valores
+  que faltam receber dos participantes e reembolsar a eles. O histórico distingue pagamentos à
+  organização de reembolsos à pessoa. Não alterar cálculos nem snapshots por essa apresentação.
 - Exportação é somente leitura, com snapshot transacional consistente. Não cria histórico de downloads
   nem novo fechamento permanente; um arquivo já baixado representa a situação da emissão.
 - APIs privadas `GET /api/communities/[communityId]/{packing-lists|cost-shares|events}/[id]/pdf`

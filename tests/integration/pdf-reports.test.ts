@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import { prisma } from "@/lib/db/prisma";
+import { accountReportSections } from "@/server/reports/builders";
 import { loadCommunityReport } from "@/server/reports/service";
 import { reportPdfRoute } from "@/server/reports/route";
 import { getCostShare, setCostShareStatus } from "@/server/services/cost-share-service";
@@ -461,6 +462,82 @@ describe("exportação privada de PDFs", () => {
     ).toContain("Conta fechada — valores preservados no fechamento");
   });
 
+  it("explica débitos, abatimentos e resultado no exemplo de Joice, incluindo crédito e quitação", async () => {
+    const e = await event({
+      status: "COMPLETED",
+      estimatedCost: 562.56,
+      rsvps: { create: [owner, member].map((userId) => ({ userId, status: "GOING" })) },
+    });
+    await share({
+      eventId: e.id,
+      expenses: {
+        create: [
+          { payerId: owner, amount: 147.04 },
+          { payerId: member, amount: 112.64 },
+        ].map((expense) => ({
+          ...expense,
+          description: "Compras do passeio",
+          createdById: owner,
+          purchasedAt: new Date("2026-11-20"),
+        })),
+      },
+    });
+    await changeEventAccount(owner, communityId, e.id, { action: "ENABLE" });
+    const payment = async (amountCents: number, direction: "RECEIVED" | "REFUNDED") =>
+      changeEventAccount(owner, communityId, e.id, {
+        action: "PAYMENT",
+        userId: owner,
+        amountCents,
+        direction,
+        note: "Acerto",
+        revision: (await getEventAccount(owner, communityId, e.id)).revision,
+      });
+    await payment(5000, "RECEIVED");
+    const original = await getEventAccount(owner, communityId, e.id);
+    const report = await loadCommunityReport(member, communityId, "events", e.id);
+    const person = report.details
+      .find((section) => section.title === "Conta por pessoa")!
+      .entries.find((entry) => entry.label === "Luiz")!;
+    expect(person.text?.replace(/\u00a0/g, " ")).toBe(
+      [
+        "Sua parte no custo do evento: + R$ 281,28",
+        "Sua parte nas despesas dos rateios: + R$ 129,84",
+        "Compras pagas por você nos rateios: − R$ 147,04",
+        "Pagamentos realizados à organização: − R$ 50,00",
+        "Crédito do Fundão aplicado: − R$ 0,00",
+        "Reembolsos já recebidos por você: + R$ 0,00",
+      ].join("\n"),
+    );
+    expect(person.result?.replace(/\u00a0/g, " ")).toBe("Falta pagar: R$ 214,08");
+    expect(text(report.summary)).toContain("Falta receber dos participantes");
+    expect(text(report.details)).toContain("Pagamento à organização");
+    expect(await getEventAccount(owner, communityId, e.id)).toEqual(original);
+    const withFundCredit = structuredClone(original);
+    const credited = withFundCredit.summary!.people.find((person) => person.id === owner)!;
+    credited.fundCreditCents = 1000;
+    credited.dueCents -= 1000;
+    const creditedEntry = accountReportSections(withFundCredit).details[0].entries.find(
+      (entry) => entry.label === "Luiz",
+    )!;
+    expect(creditedEntry.text?.replace(/\u00a0/g, " ")).toContain(
+      "Crédito do Fundão aplicado: − R$ 10,00",
+    );
+    expect(creditedEntry.result?.replace(/\u00a0/g, " ")).toBe("Falta pagar: R$ 204,08");
+    await payment(30000, "RECEIVED");
+    const credit = await loadCommunityReport(owner, communityId, "events", e.id);
+    expect(text(credit.details).replace(/\u00a0/g, " ")).toContain("Tem a receber: R$ 85,92");
+    await payment(8592, "REFUNDED");
+    const settled = await loadCommunityReport(owner, communityId, "events", e.id);
+    const settledEntry = settled.details
+      .find((section) => section.title === "Conta por pessoa")!
+      .entries.find((entry) => entry.label === "Luiz")!;
+    expect(settledEntry.text?.replace(/\u00a0/g, " ")).toContain(
+      "Reembolsos já recebidos por você: + R$ 85,92",
+    );
+    expect(settledEntry.result).toBe("Quitado — não há valor a pagar ou a receber.");
+    expect(text(settled.details)).toContain("Reembolso à pessoa");
+  });
+
   it("usa a conta fechada e não duplica sugestões de transferência em rateios vinculados", async () => {
     const e = await event({
       estimatedCost: 120,
@@ -492,10 +569,10 @@ describe("exportação privada de PDFs", () => {
     });
     await prisma.event.update({ where: { id: e.id }, data: { estimatedCost: 999 } });
     const report = await loadCommunityReport(member, communityId, "events", e.id);
-    expect(text(report.summary)).toContain("Custo base: R$");
+    expect(text(report.summary)).toContain("Custo do evento: R$");
     expect(text(report.summary)).toContain("120,00");
     expect(text(report.summary)).not.toContain("999,00");
-    expect(text(report.details)).toContain("quitado");
+    expect(text(report.details)).toContain("Quitado");
     expect(text(report.details)).toContain("Acerto centralizado na conta do evento");
     expect(text(report.details)).not.toContain("Sugestão de transferência");
     expect(
