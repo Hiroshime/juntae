@@ -249,10 +249,94 @@ describe("exportação privada de PDFs", () => {
         before.calculation,
       );
       expect(text(report.details)).toContain("não comprova pagamento");
-      expect(text(report.details)).toContain("Pagador: Luiz");
+      expect(text(report.details)).toContain("Compras de Luiz");
+      expect(text(report.details)).toContain("Total comprado: R$");
+      expect(text(report.details)).not.toContain("Outro nome");
     } finally {
       await prisma.communityMember.update({
         where: { communityId_userId: { communityId, userId: owner } },
+        data: { displayName: null },
+      });
+    }
+  });
+  it("agrupa compras por pessoa com itens, datas e subtotal no rateio e no evento", async () => {
+    const e = await event({ status: "COMPLETED" });
+    const s = await share({
+      eventId: e.id,
+      expenses: {
+        create: [
+          { payerId: owner, description: "Café", amount: 10.1 },
+          { payerId: member, description: "Pão", amount: 5.3 },
+          { payerId: owner, description: "Leite", amount: 0.2 },
+          { payerId: member, description: "Queijo", amount: 4.4 },
+        ].map((expense, index) => ({
+          ...expense,
+          createdById: owner,
+          purchasedAt: new Date(`2026-11-${20 + index}`),
+        })),
+      },
+    });
+    await setCostShareStatus(owner, communityId, s.id, "CLOSED");
+    const reports = await Promise.all([
+      loadCommunityReport(member, communityId, "cost-shares", s.id),
+      loadCommunityReport(member, communityId, "events", e.id),
+    ]);
+    for (const report of reports) {
+      const buyers = report.details.filter((section) => section.title.includes("Compras de "));
+      expect(buyers).toHaveLength(2);
+      for (const [name, items, total] of [
+        ["Luiz", ["Leite · R$ 0,20", "Café · R$ 10,10"], "10,30"],
+        ["Kelvin", ["Queijo · R$ 4,40", "Pão · R$ 5,30"], "9,70"],
+      ] as const) {
+        const buyer = buyers.find((section) => section.title.endsWith(`Compras de ${name}`))!;
+        expect(buyer.entries).toHaveLength(3);
+        expect(buyer.entries.slice(0, -1).map((entry) => entry.label.replace(/\s/g, " "))).toEqual(
+          items,
+        );
+        expect(buyer.entries.slice(0, -1).every((entry) => entry.text?.startsWith("Data: "))).toBe(
+          true,
+        );
+        expect(buyer.entries.at(-1)?.label.replace(/\s/g, " ")).toBe(`Total comprado: R$ ${total}`);
+      }
+      expect(text(report.details)).not.toContain("Pagador:");
+      expect(text(report.summary)).toContain("20,00");
+    }
+  });
+  it("mantém compradores homônimos separados e informa rateio sem compras", async () => {
+    await prisma.communityMember.updateMany({
+      where: { communityId },
+      data: { displayName: "Mesmo nome" },
+    });
+    try {
+      const s = await share({
+        expenses: {
+          create: [owner, member].map((payerId, index) => ({
+            payerId,
+            createdById: owner,
+            description: `Compra ${index + 1}`,
+            amount: index + 1,
+            purchasedAt: new Date("2026-11-20"),
+          })),
+        },
+      });
+      await setCostShareStatus(owner, communityId, s.id, "CLOSED");
+      const report = await loadCommunityReport(member, communityId, "cost-shares", s.id);
+      const buyers = report.details.filter((section) => section.title === "Compras de Mesmo nome");
+      expect(buyers).toHaveLength(2);
+      expect(buyers.map((buyer) => buyer.entries[0].label.split(" · ")[0]).sort()).toEqual([
+        "Compra 1",
+        "Compra 2",
+      ]);
+      expect(buyers.map((buyer) => buyer.entries.at(-1)?.label.replace(/\s/g, " ")).sort()).toEqual(
+        ["Total comprado: R$ 1,00", "Total comprado: R$ 2,00"],
+      );
+      const empty = await share({ expenses: undefined });
+      await setCostShareStatus(owner, communityId, empty.id, "CLOSED");
+      const emptyReport = await loadCommunityReport(member, communityId, "cost-shares", empty.id);
+      expect(emptyReport.details[0]).toEqual({ title: "Compras por pessoa", entries: [] });
+    } finally {
+      await prisma.communityMember.updateMany({
+        where: { communityId },
         data: { displayName: null },
       });
     }

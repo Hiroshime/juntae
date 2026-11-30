@@ -99,15 +99,38 @@ export function costShareReportSections(share: CostShare) {
       })),
     },
   ];
-  const details: ReportSection[] = [
-    {
-      title: "Compras registradas",
-      entries: share.expenses.map((expense) => ({
-        label: `${expense.description} · ${m(expense.amountCents)}`,
-        text: `Pagador: ${share.calculation.balances.find((person) => person.id === expense.payerId)?.name || expense.payerName}\nData: ${day(expense.purchasedAt)}`,
-      })),
-    },
-  ];
+  // Group by identity: two buyers may have the same display name. Closed balances retain names.
+  const buyers = new Map<
+    string,
+    { name: string; expenses: CostShare["expenses"]; totalCents: number }
+  >();
+  for (const expense of share.expenses) {
+    let buyer = buyers.get(expense.payerId);
+    if (!buyer) {
+      buyer = {
+        name:
+          share.calculation.balances.find((person) => person.id === expense.payerId)?.name ||
+          expense.payerName,
+        expenses: [],
+        totalCents: 0,
+      };
+      buyers.set(expense.payerId, buyer);
+    }
+    buyer.expenses.push(expense);
+    buyer.totalCents += expense.amountCents;
+  }
+  const details: ReportSection[] = buyers.size
+    ? [...buyers.values()].map((buyer) => ({
+        title: `Compras de ${buyer.name}`,
+        entries: [
+          ...buyer.expenses.map((expense) => ({
+            label: `${expense.description} · ${m(expense.amountCents)}`,
+            text: `Data: ${day(expense.purchasedAt)}`,
+          })),
+          { label: `Total comprado: ${m(buyer.totalCents)}` },
+        ],
+      }))
+    : [{ title: "Compras por pessoa", entries: [] }];
   if (share.periods.length)
     details.push({
       title: "Divisão por período",

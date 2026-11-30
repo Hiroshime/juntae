@@ -769,7 +769,9 @@ O arquivo A4 traz resumo primeiro e detalhamento depois, data/hora de emissão e
 Listas começam com **Conferência rápida**, uma relação simples como `Bolo (2), Leite (1), Frango`,
 sem responsáveis. Em seguida, organizam **quem leva o quê** por pessoa/casal, com contato, quantidade, **Levado/A levar/A
 combinar** e observações. Fechar não marca os itens como levados. Rateios mostram cotas, compras,
-saldos e períodos; eventos reúnem presenças informadas, financeiro e todas as listas/rateios vinculados.
+saldos e períodos. O detalhamento agrupa as compras por pessoa, com seus itens, valores e datas e
+**Total comprado** ao final de cada comprador. Eventos reúnem presenças informadas, financeiro e todas
+as listas/rateios vinculados, usando esse mesmo agrupamento das compras.
 Valores preservados no fechamento vêm dos snapshots existentes. Conta ou contribuições ainda abertas
 ficam identificadas como provisórias, e o acerto do evento não repete cobranças isoladas dos rateios.
 

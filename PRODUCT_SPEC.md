@@ -3540,7 +3540,10 @@ confirma ou exclui registros e não substitui as páginas originais como fonte d
   observações, contato do grupo e indicação de responsável que saiu da comunidade. Fechamento não
   transforma automaticamente contribuições combinadas em entregas realizadas.
 - Rateios mostram aplicação (evento, dia ou pessoas), total, cotas, compras adiantadas, saldos por
-  pessoa, despesas com data/pagador e divisão por período. Snapshots financeiros fechados são a fonte
+  pessoa e divisão por período. O detalhamento das compras é agrupado por comprador: nome da pessoa,
+  seus itens com valor e data, e **Total comprado** ao final de cada grupo. Agrupar por identidade,
+  preservando compradores homônimos separados. O mesmo formato se aplica aos rateios incluídos no
+  PDF do evento. Snapshots financeiros fechados são a fonte
   dos valores preservados. Transferências são sugestões, nunca comprovantes de pagamento. Se o acerto
   está centralizado no evento, orientar a consulta à conta e não repetir sugestões de transferência.
 - Eventos incluem período/fuso/local, respostas de presença, custo estimado ou composição da conta,

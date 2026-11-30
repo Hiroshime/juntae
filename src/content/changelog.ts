@@ -10,6 +10,18 @@ export type ChangelogEntry = {
 // O teste unitário falha quando uma nova versão é criada sem atualizar este histórico.
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.31.1",
+    releasedAt: "2026-11-29",
+    title: "Compras por pessoa nos relatórios",
+    summary:
+      "O PDF do rateio organiza as compras por pessoa, com seus itens e o total comprado ao final de cada grupo.",
+    highlights: [
+      "Cada comprador tem um bloco com seus itens, valores, datas e Total comprado em destaque.",
+      "O relatório do evento usa o mesmo agrupamento nos rateios vinculados.",
+      "Compradores com o mesmo nome permanecem separados, preservando nomes e valores do fechamento.",
+    ],
+  },
+  {
     version: "0.31.0",
     releasedAt: "2026-11-19",
     title: "Importação de opções por TXT",

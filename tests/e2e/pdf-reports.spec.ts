@@ -101,13 +101,15 @@ test("fecha lista e rateio, baixa três PDFs e trata reabertura sem navegar para
         title: "Compras do café",
         participants: { create: users.map((user) => ({ userId: user.id })) },
         expenses: {
-          create: {
+          create: [
+            { payerId: users[0].id, description: "Café", amount: 35 },
+            { payerId: users[1].id, description: "Pão de queijo", amount: 40 },
+            { payerId: users[0].id, description: "Leite", amount: 25 },
+          ].map((expense, index) => ({
+            ...expense,
             createdById: users[0].id,
-            payerId: users[0].id,
-            description: "Pão e café",
-            amount: 60,
-            purchasedAt: new Date("2026-11-20"),
-          },
+            purchasedAt: new Date(`2026-11-${20 + index}`),
+          })),
         },
       },
     });
