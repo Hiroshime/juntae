@@ -3762,6 +3762,12 @@ Fornecer `docker-compose.yml` para desenvolvimento com PostgreSQL.
 
 Opcionalmente containerizar a aplicação, mas não é obrigatório para o MVP desde que o banco local seja simples de iniciar.
 
+A distribuição Docker da aplicação usa a imagem oficial Node 22 com Debian 13 slim, sem BusyBox.
+Atualizar os pacotes do sistema em todos os estágios, preservar certificados CA/OpenSSL, executar
+como usuário sem privilégios e manter a aplicação das migrations pelo entrypoint. O PostgreSQL
+permanece separado. Atualizações de dependências de segurança devem manter lockfile e validar
+Prisma, build e regressões; o ambiente existente só recebe a correção ao substituir a imagem.
+
 ---
 
 # 42. CI sugerida

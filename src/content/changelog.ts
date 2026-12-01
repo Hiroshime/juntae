@@ -10,6 +10,18 @@ export type ChangelogEntry = {
 // O teste unitário falha quando uma nova versão é criada sem atualizar este histórico.
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.32.2",
+    releasedAt: "2026-12-01",
+    title: "Atualizações de segurança",
+    summary: "Correções de segurança nas dependências da aplicação e na base da imagem Docker.",
+    highlights: [
+      "Next.js e sua configuração ESLint atualizados para 15.5.29.",
+      "Effect, dependência do Prisma, atualizado para 3.22.1 para corrigir negação de serviço por expressões regulares.",
+      "A imagem Docker utiliza Node.js 22.23.5 com Debian 13 slim, removendo a dependência do BusyBox presente na base Alpine.",
+      "Ferramentas de desenvolvimento também foram corrigidas, incluindo Vitest 4.1.12 e dependências transitivas de lint.",
+    ],
+  },
+  {
     version: "0.32.1",
     releasedAt: "2026-11-30",
     title: "Conta mais clara no relatório do evento",

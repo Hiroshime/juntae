@@ -54,6 +54,40 @@ Os dados persistem no volume Docker legado `galera-postgres-data`, cujo nome foi
 docker compose down -v
 ```
 
+## Dependências e imagem de segurança
+
+A imagem da aplicação usa `node:22.23.5-trixie-slim` (Debian), com pacotes de sistema atualizados,
+OpenSSL e certificados CA. Ela mantém o usuário sem privilégios e o comando de migração/inicialização.
+A base da aplicação não usa BusyBox; o PostgreSQL continua em seu container separado.
+Next.js e `eslint-config-next` usam 15.5.29. O override de `@prisma/config` fixa `effect` em 3.22.1,
+pois a versão do Prisma instalada ainda solicita 3.21.0. Validar a configuração e geração do Prisma
+ao remover esse override em uma atualização futura.
+As ferramentas de desenvolvimento incluem Vitest 4.1.12 e dependências de lint atualizadas para
+eliminar também os alertas fora da imagem de produção.
+
+Referências da correção (consultadas em 01/12/2026):
+
+- Next.js: [CVE-2026-119346](https://github.com/vercel/next.js/security/advisories/GHSA-f3mh-rxg3-f5g2),
+  [CVE-2026-119347](https://github.com/vercel/next.js/security/advisories/GHSA-7qx7-33qx-rqx2) e
+  [CVE-2026-119348](https://github.com/vercel/next.js/security/advisories/GHSA-pc58-hwjq-p385), corrigidos em 15.5.29.
+- Effect: [CVE-2026-121707](https://github.com/Effect-TS/effect/security/advisories/GHSA-7589-6fvf-x4pw), corrigido em 3.22.1.
+- BusyBox: o [pacote Alpine 3.23](https://raw.githubusercontent.com/alpinelinux/aports/3.23-stable/main/busybox/APKBUILD)
+  registra CVE-2026-140044 como corrigido em 1.37.0-r31, mas o
+  [tracker de CVE-2025-60876](https://security.alpinelinux.org/vuln/CVE-2025-60876) ainda indica possível vulnerabilidade.
+  A base Debian slim remove esse componente da imagem da aplicação, sem suprimir alertas do scanner.
+
+Validação local de 01/12/2026, versão 0.32.2 (`linux/amd64`): auditoria npm completa sem alertas,
+474 testes e 13 fluxos de navegador aprovados. A imagem passou pela inicialização padrão e pelas
+45 migrações em PostgreSQL descartável, além de verificações de autenticação, Sharp e PDFKit.
+O Trivy 0.77.0 não encontrou nenhum dos seis CVEs acima na imagem final. O scan ainda registra
+alertas de pacotes Debian sem versão corrigida publicada: 52 altos, 80 médios, 83 baixos e 9 sem
+classificação, sem alertas críticos. Esses achados não foram ocultados nem declarados corrigidos;
+`npm audit` sem alertas não significa que a imagem inteira está livre de vulnerabilidades.
+
+A correção só chega ao ambiente instalado após reconstruir a imagem e substituir o container da
+aplicação. Containers já existentes não são corrigidos por alterar o código ou a tag local.
+Não é necessário alterar variáveis, recriar o volume PostgreSQL nem aplicar migrações novas.
+
 ## Publicação no Docker Hub e instalação no ZimaOS
 
 O arquivo `docker-compose.yml` continua exclusivo para desenvolvimento local. A implantação usa o

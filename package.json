@@ -1,10 +1,13 @@
 {
   "name": "juntae-community-platform",
-  "version": "0.32.1",
+  "version": "0.32.2",
   "private": true,
   "overrides": {
     "deepmerge-ts": "^8.0.0",
-    "postcss": "^8.5.26"
+    "postcss": "^8.5.26",
+    "@prisma/config": {
+      "effect": "3.22.1"
+    }
   },
   "scripts": {
     "dev": "next dev",
@@ -35,7 +38,7 @@
     "jose": "^6.0.11",
     "livekit-client": "^2.22.4",
     "livekit-server-sdk": "^2.19.1",
-    "next": "15.5.28",
+    "next": "15.5.29",
     "nodemailer": "10.1.4",
     "pdfkit": "^0.20.2",
     "prisma": "^6.19.3",
@@ -54,11 +57,11 @@
     "@types/react": "^19.1.10",
     "@types/react-dom": "^19.1.7",
     "eslint": "^9.35.0",
-    "eslint-config-next": "15.5.28",
+    "eslint-config-next": "15.5.29",
     "pdf-lib": "^1.17.1",
     "prettier": "^3.6.2",
     "tsx": "^4.19.3",
     "typescript": "^5.9.2",
-    "vitest": "3.2.7"
+    "vitest": "4.1.12"
   }
 }

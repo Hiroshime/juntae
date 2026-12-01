@@ -1,9 +1,11 @@
-ARG NODE_IMAGE=node:22.23.3-alpine3.23
+ARG NODE_IMAGE=node:22.23.5-trixie-slim
 
 FROM ${NODE_IMAGE} AS dependencies
 
-RUN apk upgrade --no-cache \
-  && apk add --no-cache libc6-compat openssl 'zlib>=1.3.2-r1' 'musl>=1.2.5-r24'
+RUN apt-get update \
+  && apt-get upgrade -y \
+  && apt-get install -y --no-install-recommends ca-certificates openssl \
+  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -11,8 +13,10 @@ RUN npm ci
 
 FROM ${NODE_IMAGE} AS builder
 
-RUN apk upgrade --no-cache \
-  && apk add --no-cache libc6-compat openssl 'zlib>=1.3.2-r1' 'musl>=1.2.5-r24'
+RUN apt-get update \
+  && apt-get upgrade -y \
+  && apt-get install -y --no-install-recommends ca-certificates openssl \
+  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -30,10 +34,12 @@ RUN DATABASE_URL=postgresql://juntae:build-only@localhost:5432/juntae?schema=pub
 
 FROM ${NODE_IMAGE} AS runner
 
-RUN apk upgrade --no-cache \
-  && apk add --no-cache libc6-compat openssl 'zlib>=1.3.2-r1' 'musl>=1.2.5-r24' \
-  && addgroup --system --gid 1001 nodejs \
-  && adduser --system --uid 1001 nextjs
+RUN apt-get update \
+  && apt-get upgrade -y \
+  && apt-get install -y --no-install-recommends ca-certificates openssl \
+  && rm -rf /var/lib/apt/lists/* \
+  && groupadd --system --gid 1001 nodejs \
+  && useradd --system --uid 1001 --gid nodejs --no-create-home nextjs
 
 WORKDIR /app
 
