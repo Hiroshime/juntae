@@ -10,6 +10,19 @@ export type ChangelogEntry = {
 // O teste unitário falha quando uma nova versão é criada sem atualizar este histórico.
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.33.0",
+    releasedAt: "2026-12-09",
+    title: "Amigo secreto",
+    summary:
+      "Organize o amigo secreto da comunidade com prazo de inscrição e resultado privado para cada participante.",
+    highlights: [
+      "Cada pessoa confirma a própria participação até a data e horário definidos por quem organiza.",
+      "Após o prazo, criador e administradores podem realizar o sorteio, sem nomes repetidos ou autoatribuição.",
+      "Cada participante consulta somente quem tirou; a lista completa exige confirmação explícita de um administrador.",
+      "Pares e nomes ficam preservados, e o sorteio não pode ser refeito após a confirmação.",
+    ],
+  },
+  {
     version: "0.32.2",
     releasedAt: "2026-12-01",
     title: "Atualizações de segurança",

@@ -53,6 +53,16 @@ export default async function RandomizersPage({
               🎲
             </span>
           </div>
+          <section className="card secret-santa-entry" aria-labelledby="secret-santa-entry-title">
+            <div>
+              <div className="eyebrow">Convide o grupo</div>
+              <h2 id="secret-santa-entry-title">🎁 Amigo secreto</h2>
+              <p className="muted">Defina um prazo de inscrição e descubra só quem você tirou.</p>
+            </div>
+            <Link className="button" href={`/app/${slug}/randomizers/secret-santa`}>
+              Amigo secreto
+            </Link>
+          </section>
           <RandomizerWorkbench
             communityId={membership.communityId}
             communitySlug={slug}

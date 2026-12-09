@@ -3083,6 +3083,45 @@ Depois que o núcleo de autenticação, comunidade, eventos e disponibilidade es
 
 ---
 
+### 30.8.12 Amigo secreto
+
+- Acesso por **Sorteios → Amigo secreto**, em fluxo persistente separado dos geradores públicos.
+  Qualquer membro atual pode criar, informando nome, combinados opcionais e prazo futuro com data,
+  horário e fuso. Criar não inscreve automaticamente o organizador.
+- Cada membro entra por **Vou participar** e pode sair até o prazo. Só pode inscrever a própria conta;
+  tentativas repetidas não duplicam inscrição. São aceitas de 2 a 1.000 pessoas no sorteio.
+- Ao atingir o prazo, entrada e saída ficam bloqueadas no servidor, inclusive com tela antiga. A página
+  acompanha o encerramento e oferece atualização manual. Não é necessário cron ou processo residente.
+- Após o prazo, criador, OWNER ou ADMIN pode confirmar **Sortear**, desde que haja pelo menos duas
+  inscrições de membros atuais. Inscritos que saíram da comunidade antes do sorteio não são incluídos;
+  a interface informa essa regra. Nenhum cadastro manual de destinatários ou seed é aceito.
+- O servidor gera uma permutação sem pontos fixos com aleatoriedade criptográfica: cada participante
+  dá e recebe exatamente uma vez, ninguém tira a si mesmo. Inscrição, saída e sorteio usam a mesma
+  trava; a geração é atômica e definitiva. Repetir a ação retorna o resultado salvo, sem refazer pares.
+- Cada membro que participou vê somente **Você tirou: Nome**. Listagem, detalhe, HTML, dados de
+  hidratação e respostas de mutações não contêm pares alheios, mesmo para criador e administrador.
+  O histórico público e as ações de copiar/compartilhar resultados dos geradores não são reutilizados.
+  Compartilhar amigo secreto envia somente convite e link, nunca destinatários.
+- Apenas OWNER/ADMIN atuais podem usar **Ver lista completa**, após confirmação explícita. Os pares
+  completos são buscados por POST separado, sem pré-carregamento, podem ser ocultados e voltam a
+  ficar ocultos ao recarregar. Criador MEMBER não ganha essa permissão apenas por criar o sorteio.
+- Nomes e pares ficam preservados após o sorteio, mesmo após troca de nome, saída da comunidade ou
+  exclusão da conta. Usuário que saiu perde acesso nas chamadas seguintes; isso não refaz o sorteio.
+  A privacidade de acesso não impede inferências lógicas entre participantes de grupos muito pequenos.
+- Tabelas próprias `SecretSantaDraw`, `SecretSantaParticipant` e `SecretSantaAssignment`, com inscrição
+  única por conta, remetente único, destinatário único, CHECK anti-autoatribuição e FKs compostas para
+  impedir cruzamento entre sorteios. Exclusão de comunidade remove seus dados; conta excluída preserva
+  os registros históricos por `SET NULL`. Migração `0046_secret_santa`, sem seed ou nova variável.
+- Rotas privadas `/api/communities/[communityId]/secret-santas` e `/[drawId]`, com ações
+  `/participation`, `/draw` e `/reveal`: sessão, UUIDs, participação atual e comunidade são validados
+  no servidor; mutações verificam origem. Respostas e erros usam `Cache-Control: private, no-store`.
+- Aceite: distribuição completa sem duplicação/autoatribuição, unicidade no banco, prazo exato após
+  espera de trava, concorrência de inscrição/sorteio, papéis, isolamento e revogação, snapshots,
+  ausência de pares alheios no GET/HTML, revelação administrativa explícita, formulário/prazo,
+  inscrição/saída/resultado desktop/mobile, lint, tipos, regressões e build.
+
+---
+
 ## 30.9 Desafios da comunidade
 
 Módulo privado, inicialmente fitness, inspirado na dinâmica de desafios entre amigos. O núcleo

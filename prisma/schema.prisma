@@ -263,54 +263,56 @@ enum ArenaPvpRaidStatus {
 }
 
 model User {
-  id                       String                   @id @default(uuid()) @db.Uuid
-  email                    String                   @unique @db.VarChar(320)
-  passwordHash             String                   @db.VarChar(255)
-  name                     String                   @db.VarChar(80)
-  avatarUrl                String?                  @db.Text
-  timezone                 String                   @default("America/Sao_Paulo") @db.VarChar(64)
-  sessionVersion           Int                      @default(0)
-  lastLoginAt              DateTime?                @db.Timestamptz(6)
-  createdAt                DateTime                 @default(now()) @db.Timestamptz(6)
-  updatedAt                DateTime                 @updatedAt @db.Timestamptz(6)
-  communitiesCreated       Community[]              @relation("CommunityCreator")
-  memberships              CommunityMember[]
-  invitesCreated           Invite[]                 @relation("InviteCreator")
-  scheduleRules            ScheduleRule[]
-  availabilityEntries      AvailabilityOverride[]
-  eventsCreated            Event[]                  @relation("EventCreator")
-  eventRsvps               EventRsvp[]
-  pollsCreated             Poll[]                   @relation("PollCreator")
-  pollVotes                PollVote[]
-  randomizerRuns           RandomizerRun[]
-  holidaysCreated          CommunityHoliday[]       @relation("HolidayCreator")
-  costSharesCreated        CostShare[]              @relation("CostShareCreator")
-  costShareMemberships     CostShareParticipant[]
-  costShareExpensesPaid    CostShareExpense[]       @relation("CostShareExpensePayer")
-  costShareExpensesCreated CostShareExpense[]       @relation("CostShareExpenseCreator")
-  eventPayments            EventPayment[]           @relation("EventPaymentPerson")
-  eventPaymentsRecorded    EventPayment[]           @relation("EventPaymentRecorder")
-  eventPaymentsVoided      EventPayment[]           @relation("EventPaymentVoider")
-  challengesCreated        Challenge[]              @relation("ChallengeCreator")
-  socialPosts              SocialPost[]
-  socialComments           SocialComment[]
-  socialReactions          SocialReaction[]
-  emailSettingsUpdated     CommunityEmailSettings[] @relation("EmailSettingsUpdater")
-  emailDeliveriesRequested EmailDelivery[]          @relation("EmailDeliveryRequester")
-  gameRoomsCreated         GameRoom[]               @relation("GameRoomCreator")
-  bellHopRuns              BellHopRun[]
-  towerStackRuns           TowerStackRun[]
-  passwordResetTokens      PasswordResetToken[]
-  voiceChannelsCreated     VoiceChannel[]           @relation("VoiceChannelCreator")
-  communityFundEntries     CommunityFundEntry[]     @relation("CommunityFundEntryPerson")
-  fundEntriesSubmitted     CommunityFundEntry[]     @relation("CommunityFundEntrySubmitter")
-  fundEntriesReviewed      CommunityFundEntry[]     @relation("CommunityFundEntryReviewer")
-  fundSettingsUpdated      CommunityFundSettings[]  @relation("CommunityFundSettingsUpdater")
-  aiSettingsUpdated        CommunityAiSettings[]    @relation("CommunityAiSettingsUpdater")
-  aiConversations          AiConversation[]
-  packingListsCreated      PackingList[]            @relation("PackingListCreator")
-  packingItemsCreated      PackingItem[]            @relation("PackingItemCreator")
-  packingItemsAssigned     PackingItem[]            @relation("PackingItemResponsible")
+  id                        String                   @id @default(uuid()) @db.Uuid
+  email                     String                   @unique @db.VarChar(320)
+  passwordHash              String                   @db.VarChar(255)
+  name                      String                   @db.VarChar(80)
+  avatarUrl                 String?                  @db.Text
+  timezone                  String                   @default("America/Sao_Paulo") @db.VarChar(64)
+  sessionVersion            Int                      @default(0)
+  lastLoginAt               DateTime?                @db.Timestamptz(6)
+  createdAt                 DateTime                 @default(now()) @db.Timestamptz(6)
+  updatedAt                 DateTime                 @updatedAt @db.Timestamptz(6)
+  communitiesCreated        Community[]              @relation("CommunityCreator")
+  memberships               CommunityMember[]
+  invitesCreated            Invite[]                 @relation("InviteCreator")
+  scheduleRules             ScheduleRule[]
+  availabilityEntries       AvailabilityOverride[]
+  eventsCreated             Event[]                  @relation("EventCreator")
+  eventRsvps                EventRsvp[]
+  pollsCreated              Poll[]                   @relation("PollCreator")
+  pollVotes                 PollVote[]
+  randomizerRuns            RandomizerRun[]
+  secretSantasCreated       SecretSantaDraw[]        @relation("SecretSantaCreator")
+  secretSantaParticipations SecretSantaParticipant[]
+  holidaysCreated           CommunityHoliday[]       @relation("HolidayCreator")
+  costSharesCreated         CostShare[]              @relation("CostShareCreator")
+  costShareMemberships      CostShareParticipant[]
+  costShareExpensesPaid     CostShareExpense[]       @relation("CostShareExpensePayer")
+  costShareExpensesCreated  CostShareExpense[]       @relation("CostShareExpenseCreator")
+  eventPayments             EventPayment[]           @relation("EventPaymentPerson")
+  eventPaymentsRecorded     EventPayment[]           @relation("EventPaymentRecorder")
+  eventPaymentsVoided       EventPayment[]           @relation("EventPaymentVoider")
+  challengesCreated         Challenge[]              @relation("ChallengeCreator")
+  socialPosts               SocialPost[]
+  socialComments            SocialComment[]
+  socialReactions           SocialReaction[]
+  emailSettingsUpdated      CommunityEmailSettings[] @relation("EmailSettingsUpdater")
+  emailDeliveriesRequested  EmailDelivery[]          @relation("EmailDeliveryRequester")
+  gameRoomsCreated          GameRoom[]               @relation("GameRoomCreator")
+  bellHopRuns               BellHopRun[]
+  towerStackRuns            TowerStackRun[]
+  passwordResetTokens       PasswordResetToken[]
+  voiceChannelsCreated      VoiceChannel[]           @relation("VoiceChannelCreator")
+  communityFundEntries      CommunityFundEntry[]     @relation("CommunityFundEntryPerson")
+  fundEntriesSubmitted      CommunityFundEntry[]     @relation("CommunityFundEntrySubmitter")
+  fundEntriesReviewed       CommunityFundEntry[]     @relation("CommunityFundEntryReviewer")
+  fundSettingsUpdated       CommunityFundSettings[]  @relation("CommunityFundSettingsUpdater")
+  aiSettingsUpdated         CommunityAiSettings[]    @relation("CommunityAiSettingsUpdater")
+  aiConversations           AiConversation[]
+  packingListsCreated       PackingList[]            @relation("PackingListCreator")
+  packingItemsCreated       PackingItem[]            @relation("PackingItemCreator")
+  packingItemsAssigned      PackingItem[]            @relation("PackingItemResponsible")
 }
 
 model RateLimitBucket {
@@ -352,6 +354,7 @@ model Community {
   events          Event[]
   polls           Poll[]
   randomizerRuns  RandomizerRun[]
+  secretSantas    SecretSantaDraw[]
   holidays        CommunityHoliday[]
   costShares      CostShare[]
   challenges      Challenge[]
@@ -1559,4 +1562,54 @@ model RandomizerRun {
 
   @@index([communityId, createdAt])
   @@index([createdById])
+}
+
+model SecretSantaDraw {
+  id                   String                   @id @default(uuid()) @db.Uuid
+  communityId          String                   @db.Uuid
+  createdById          String?                  @db.Uuid
+  createdByName        String                   @db.VarChar(160)
+  title                String                   @db.VarChar(160)
+  description          String?                  @db.Text
+  registrationClosesAt DateTime                 @db.Timestamptz(6)
+  timezone             String                   @db.VarChar(64)
+  drawnAt              DateTime?                @db.Timestamptz(6)
+  createdAt            DateTime                 @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime                 @updatedAt @db.Timestamptz(6)
+  community            Community                @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  createdBy            User?                    @relation("SecretSantaCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  participants         SecretSantaParticipant[]
+  assignments          SecretSantaAssignment[]
+
+  @@index([communityId, createdAt, id])
+  @@index([createdById])
+}
+
+model SecretSantaParticipant {
+  id        String                  @id @default(uuid()) @db.Uuid
+  drawId    String                  @db.Uuid
+  userId    String?                 @db.Uuid
+  name      String                  @db.VarChar(160)
+  joinedAt  DateTime                @default(now()) @db.Timestamptz(6)
+  draw      SecretSantaDraw         @relation(fields: [drawId], references: [id], onDelete: Cascade)
+  user      User?                   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  giving    SecretSantaAssignment[] @relation("SecretSantaGiver")
+  receiving SecretSantaAssignment[] @relation("SecretSantaRecipient")
+
+  @@unique([drawId, userId])
+  @@unique([id, drawId])
+  @@index([userId])
+}
+
+model SecretSantaAssignment {
+  id          String                 @id @default(uuid()) @db.Uuid
+  drawId      String                 @db.Uuid
+  giverId     String                 @db.Uuid
+  recipientId String                 @db.Uuid
+  draw        SecretSantaDraw        @relation(fields: [drawId], references: [id], onDelete: Cascade)
+  giver       SecretSantaParticipant @relation("SecretSantaGiver", fields: [giverId, drawId], references: [id, drawId], onDelete: Cascade)
+  recipient   SecretSantaParticipant @relation("SecretSantaRecipient", fields: [recipientId, drawId], references: [id, drawId], onDelete: Cascade)
+
+  @@unique([drawId, giverId])
+  @@unique([drawId, recipientId])
 }

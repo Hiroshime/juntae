@@ -381,6 +381,28 @@ Autenticação usa sessão JWT assinada em cookie `httpOnly`, `sameSite=lax` e `
 - salvamento opcional com snapshots imutáveis, página permanente, histórico e exclusão autorizada;
 - autorização por comunidade e validação server-side tanto na geração quanto no salvamento.
 
+### Amigo secreto
+
+Abra **Sorteios → Amigo secreto** para organizar uma troca de presentes. Informe nome, combinados
+opcionais e data/hora limite, com o fuso mostrado no formulário. Compartilhe o convite com a comunidade;
+cada membro usa **Vou participar** por conta própria, inclusive quem criou, se quiser entrar.
+Até o prazo, é possível sair e entrar novamente. Depois, inscrições e saídas ficam bloqueadas.
+
+Com pelo menos duas pessoas inscritas que continuem na comunidade, o criador ou administrador confirma
+**Sortear**. Cada pessoa tira alguém diferente de si, todos dão e recebem uma vez e o resultado é
+salvo sem opção de refazer. A tela de cada participante mostra somente quem ele tirou. Nomes e pares
+são preservados após o sorteio, inclusive se alguém trocar de nome ou sair; quem sai perde o acesso.
+São aceitos até 1.000 participantes. Grupos muito pequenos podem permitir inferir pares logicamente.
+
+A lista completa fica oculta por padrão: somente owner/administrador pode solicitar **Ver lista
+completa**, confirmar e consultar os pares. Criador sem papel administrativo vê apenas seu próprio
+destinatário. Ocultar/recarregar retira a lista da tela. A lista completa de pares não é enviada no GET
+inicial, na listagem, no HTML ou nos convites compartilhados.
+
+A migração `0046_secret_santa` cria tabelas próprias e garantias contra inscrições, remetentes e
+destinatários repetidos, autoatribuição e cruzamento entre sorteios. É aplicada pelo fluxo Docker ou
+por `npm run db:migrate`, sem seed ou variável adicional.
+
 ## Rateios — módulo pós-MVP
 
 ### Conta e pagamentos do evento

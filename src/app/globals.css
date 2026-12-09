@@ -11124,3 +11124,155 @@ h2 {
 .poll-txt-preview ol {
   padding-left: 1.5rem;
 }
+
+/* Amigo secreto: inscrição e resultados privados. */
+.secret-santa-page,
+.secret-santa-detail,
+.secret-santa-list {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.secret-santa-page > .page-heading {
+  margin-bottom: 4px;
+}
+.secret-santa-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  border: 1px solid var(--border);
+}
+.secret-santa-entry p {
+  margin-bottom: 0;
+}
+.secret-santa-entry .button {
+  flex-shrink: 0;
+}
+.secret-santa-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 22px;
+  align-items: start;
+}
+.secret-santa-layout > *,
+.secret-santa-fields,
+.secret-santa-fields .field,
+.secret-santa-fields input,
+.secret-santa-fields textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+.secret-santa-fields {
+  display: grid;
+  gap: 16px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.secret-santa-fields .button {
+  justify-self: start;
+}
+.secret-santa-list {
+  margin-top: 18px;
+}
+.secret-santa-list-card {
+  display: block;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+.secret-santa-list-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.secret-santa-list-heading h3 {
+  margin: 0;
+}
+.secret-santa-list-heading .pill {
+  flex-shrink: 0;
+}
+.secret-santa-detail h1,
+.secret-santa-detail p,
+.secret-santa-participants li,
+.secret-santa-pairs li {
+  overflow-wrap: anywhere;
+}
+.secret-santa-overview h1 {
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  margin: 18px 0;
+}
+.secret-santa-description {
+  white-space: pre-wrap;
+}
+.secret-santa-action-block {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin-top: 18px;
+}
+.secret-santa-action-block p {
+  margin: 0;
+}
+.secret-santa-refresh {
+  margin-top: 16px;
+}
+.secret-santa-private-result {
+  border: 2px solid var(--primary);
+  background: var(--surface-soft);
+}
+.secret-santa-recipient {
+  font-size: clamp(1.65rem, 5vw, 2.5rem);
+  font-weight: 800;
+  line-height: 1.25;
+  margin: 18px 0;
+}
+.secret-santa-participants {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 24px;
+  padding-left: 22px;
+}
+.secret-santa-participants li {
+  padding: 4px 0;
+}
+.secret-santa-pairs {
+  display: grid;
+  gap: 12px;
+  padding-left: 24px;
+}
+.secret-santa-pairs li {
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.secret-santa-pairs li > span,
+.secret-santa-pairs li > strong {
+  display: block;
+}
+.secret-santa-revealed-list {
+  margin-top: 22px;
+}
+.secret-santa-detail .button,
+.secret-santa-create-form .button,
+.secret-santa-entry .button {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+@media (max-width: 760px) {
+  .secret-santa-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .secret-santa-entry,
+  .secret-santa-list-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .secret-santa-list-heading .pill {
+    align-self: flex-start;
+  }
+  .secret-santa-participants {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
