@@ -74,6 +74,7 @@ describe.sequential("configuração segregada de e-mail", () => {
     enabled: true,
     inviteEmailsEnabled: true,
     announcementEmailsEnabled: true,
+    eventReminderEmailsEnabled: true,
   });
 
   it("restringe leitura e alteração exclusivamente a owners", async () => {
@@ -102,6 +103,7 @@ describe.sequential("configuração segregada de e-mail", () => {
     expect(response.settings).toMatchObject({
       username: "grupo@gmail.com",
       passwordConfigured: true,
+      eventReminderEmailsEnabled: true,
     });
     expect(JSON.stringify(response)).not.toContain("senha-app-secreta");
     expect(JSON.stringify(response)).not.toContain(stored.encryptedPassword);

@@ -15,6 +15,7 @@ type EmailSettings = {
   enabled: boolean;
   inviteEmailsEnabled: boolean;
   announcementEmailsEnabled: boolean;
+  eventReminderEmailsEnabled: boolean;
   passwordConfigured: boolean;
   lastTestedAt: Date | string | null;
   lastTestSucceeded: boolean | null;
@@ -96,6 +97,7 @@ export function CommunityEmailSettingsForm({
       enabled: form.get("enabled") === "on",
       inviteEmailsEnabled: form.get("inviteEmailsEnabled") === "on",
       announcementEmailsEnabled: form.get("announcementEmailsEnabled") === "on",
+      eventReminderEmailsEnabled: form.get("eventReminderEmailsEnabled") === "on",
     };
     try {
       const response = await fetch(endpoint, {
@@ -159,7 +161,7 @@ export function CommunityEmailSettingsForm({
   }
 
   return (
-    <section className="card full-span community-email-settings">
+    <section className="card full-span community-email-settings" id="email">
       <div className="card-header">
         <div>
           <div className="eyebrow">E-mail da comunidade</div>
@@ -322,9 +324,17 @@ export function CommunityEmailSettingsForm({
             />
             Comunicados gerais enviados para todos os membros
           </label>
+          <label className="checkbox-row">
+            <input
+              defaultChecked={settings?.eventReminderEmailsEnabled ?? false}
+              name="eventReminderEmailsEnabled"
+              type="checkbox"
+            />
+            Lembretes manuais de confirmação e pendências dos eventos
+          </label>
           <p className="field-help">
-            O autor ainda escolhe individualmente se cada comunicado também deve ser enviado por
-            e-mail.
+            Comunicados e lembretes ainda precisam ser disparados manualmente por um owner ou
+            administrador.
           </p>
         </fieldset>
 

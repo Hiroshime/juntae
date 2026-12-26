@@ -23,6 +23,7 @@ describe("configuração de e-mail", () => {
       replyTo: null,
       inviteEmailsEnabled: true,
       announcementEmailsEnabled: false,
+      eventReminderEmailsEnabled: false,
     });
   });
 

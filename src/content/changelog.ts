@@ -10,6 +10,20 @@ export type ChangelogEntry = {
 // O teste unitário falha quando uma nova versão é criada sem atualizar este histórico.
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.34.0",
+    releasedAt: "2026-12-26",
+    title: "Lembretes de eventos por e-mail",
+    summary:
+      "Administradores agora podem lembrar confirmações de presença e pendências financeiras usando o e-mail da comunidade.",
+    highlights: [
+      "Lembretes de confirmação são enviados individualmente somente para membros que ainda não responderam ao evento.",
+      "Cobranças podem reunir de um a dez eventos, mostrando para cada pessoa apenas seus próprios valores pendentes.",
+      "Os e-mails incluem dados, valores e links diretos para conferir ou responder no Juntaê.",
+      "Uma nova permissão na configuração SMTP controla os lembretes manuais separadamente de convites e comunicados.",
+      "Limites de envio, confirmação prévia, histórico sanitizado e autorização administrativa ajudam a evitar disparos indevidos.",
+    ],
+  },
+  {
     version: "0.33.0",
     releasedAt: "2026-12-09",
     title: "Amigo secreto",

@@ -654,6 +654,22 @@ Confirme sua presença:
 
 Usar Web Share API quando disponível e fallback para URL do WhatsApp.
 
+## 10.6 Lembretes manuais por e-mail
+
+`OWNER` e `ADMIN` podem disparar lembretes pelo SMTP segregado da comunidade quando essa finalidade
+estiver habilitada e o último teste tiver sido aprovado. Criadores com papel `MEMBER` não podem
+enviar. Os disparos são sempre manuais, exigem confirmação na interface, têm limite de cinco lotes
+por hora por comunidade/autor e registram somente metadados no histórico de entregas.
+
+- Confirmação de presença: disponível apenas em eventos `PUBLISHED` e enviado individualmente a
+  membros ativos sem RSVP. A mensagem contém nome, data, local, detalhes e URL autenticada do evento.
+- Pendência financeira: permite selecionar de um a dez eventos `PUBLISHED` ou `COMPLETED`, com conta
+  aberta, válida e controle de pagamentos habilitado. Cada destinatário recebe somente seus próprios
+  valores positivos ainda devidos, separados por evento e moeda; membros que deixaram a comunidade,
+  pessoas quitadas e créditos a reembolsar não recebem cobrança.
+- Cada lote suporta no máximo 250 destinatários e até três envios simultâneos. Falhas parciais não
+  provocam repetição automática e são apresentadas ao administrador para conferência no histórico.
+
 ---
 
 # 11. Votações
@@ -3344,9 +3360,9 @@ instalação, separado das comunidades, conforme a seção seguinte.
   certificado válido, timeout curto e bloquear leitura de arquivo/URL pelo cliente de e-mail.
 - Teste envia somente para o e-mail da conta do owner solicitante, no máximo cinco vezes por hora.
   Salvar configuração não implica teste bem-sucedido. Mudanças invalidam o teste anterior.
-- O owner controla separadamente as finalidades `convites` e `comunicados`, além do estado geral do
-  remetente. Alterar somente essas finalidades não invalida um teste aprovado; alterar servidor,
-  porta, usuário, senha, remetente ou reply-to exige novo teste.
+- O owner controla separadamente as finalidades `convites`, `comunicados` e `lembretes manuais de
+  eventos`, além do estado geral do remetente. Alterar somente essas finalidades não invalida um teste
+  aprovado; alterar servidor, porta, usuário, senha, remetente ou reply-to exige novo teste.
 - O formulário de convite aceita destinatário opcional. O endereço serve apenas para entrega e não
   vincula o token ao e-mail. Só enviar se a configuração estiver ativa e com último teste aprovado;
   aplicar limite de 20 convites por e-mail por hora por comunidade/ator. Falha no SMTP não revoga nem
@@ -3365,8 +3381,8 @@ instalação, separado das comunidades, conforme a seção seguinte.
 - Aceite: testar criptografia/autenticação por comunidade, segredo nunca serializado, permissões,
   retenção/substituição/remoção da senha, teste bem-sucedido e falho, histórico sanitizado, envio de
   convite por admin, comunicado por admin, formatação escapada, resultado parcial, controles de
-  finalidade, bloqueio sem teste e rejeição de destinos internos; executar auditoria de dependências
-  de produção, lint, tipos, testes e build.
+  finalidade, lembretes individuais de RSVP e cobrança, bloqueio sem teste e rejeição de destinos
+  internos; executar auditoria de dependências de produção, lint, tipos, testes e build.
 
 ---
 
@@ -3666,6 +3682,8 @@ Não utilizar automação não oficial baseada em scraping de WhatsApp Web.
 O transporte SMTP por comunidade, os convites, os comunicados manuais e a recuperação de senha pelo
 remetente transacional da instalação estão implementados nas seções 30.11 e 30.12.
 Antes de automatizar as opções abaixo, implementar verificação de e-mail e preferências por usuário.
+Lembretes manuais de confirmação e pendência financeira já estão cobertos pela seção 10.6 e não
+representam uma assinatura automática.
 
 - novo evento;
 - evento alterado;

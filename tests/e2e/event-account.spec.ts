@@ -79,6 +79,11 @@ test("concluir evento, conferir PDF e acertar a conta com parcelas e reembolso",
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
     await expect(page).toHaveURL(/\/app/);
     await page.goto(`/app/${community.slug}/events/${event.id}`);
+    const reminders = page.getByRole("region", { name: "Lembretes por e-mail" });
+    await expect(reminders.getByText("Configuração necessária")).toBeVisible();
+    await expect(
+      reminders.getByRole("button", { name: "Enviar lembrete de confirmação" }),
+    ).toBeDisabled();
     await page.getByRole("button", { name: "Habilitar controle de pagamentos" }).click();
     const account = page.locator("#conta");
     await expect(account.getByText("Controle de pagamentos habilitado.")).toBeVisible();

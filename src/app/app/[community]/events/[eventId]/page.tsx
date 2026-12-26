@@ -7,7 +7,9 @@ import { ShareActions } from "@/components/share-actions";
 import { EventActions } from "@/features/events/event-actions";
 import { EventAccount } from "@/features/events/event-account";
 import { AdminRsvpManager } from "@/features/events/admin-rsvp-manager";
+import { EventReminderPanel } from "@/features/events/event-reminder-panel";
 import { getEventAccount } from "@/server/services/event-account-service";
+import { getEventReminderPanel } from "@/server/services/event-reminder-service";
 import {
   eventStatusClass,
   eventStatusLabels,
@@ -40,6 +42,9 @@ export default async function EventPage({
   if (!event) notFound();
   const acceptsRsvp = event.status === "PUBLISHED";
   const account = await getEventAccount(user.id, membership.communityId, eventId);
+  const reminders = event.canManageRsvps
+    ? await getEventReminderPanel(user.id, membership.communityId, eventId)
+    : null;
   const packingLists = await listPackingLists(user.id, membership.communityId, 1, eventId);
   const polls = await listPolls(user.id, membership.communityId, {
     scope: "ALL",
@@ -224,6 +229,14 @@ export default async function EventPage({
             communitySlug={slug}
             eventId={eventId}
           />
+          {reminders && (
+            <EventReminderPanel
+              {...reminders}
+              communityId={membership.communityId}
+              communitySlug={slug}
+              currentEventId={event.id}
+            />
+          )}
           <section className="participants-section">
             <div className="card-header">
               <div>

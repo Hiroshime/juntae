@@ -400,7 +400,8 @@
   gap: 0.5rem 1rem;
 }
 
-.event-account .status-dot.inactive {
+.event-account .status-dot.inactive,
+.event-reminders .status-dot.inactive {
   color: #526074;
 }
 
@@ -3600,6 +3601,79 @@ h2 {
   cursor: pointer;
   font-weight: 700;
 }
+.event-reminders {
+  display: grid;
+  gap: 18px;
+  margin-top: 24px;
+}
+.event-reminder-setup {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border-radius: 12px;
+  padding: 14px;
+  background: var(--surface-muted);
+}
+.event-reminder-setup p {
+  margin: 0;
+}
+.event-reminder-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.event-reminder-option {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+}
+.event-reminder-option h3,
+.event-reminder-option p {
+  margin-top: 0;
+}
+.event-reminder-option .button {
+  margin-top: auto;
+}
+.event-reminder-events {
+  display: grid;
+  width: 100%;
+  max-height: 270px;
+  gap: 8px;
+  overflow-y: auto;
+  border: 0;
+  padding: 0;
+}
+.event-reminder-event {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 9px;
+  border-radius: 10px;
+  padding: 10px;
+  background: var(--surface-muted);
+  cursor: pointer;
+}
+.event-reminder-event input {
+  margin-top: 3px;
+}
+.event-reminder-event span {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.event-reminder-event strong,
+.event-reminder-event small {
+  overflow-wrap: anywhere;
+}
+.event-reminder-event small {
+  color: var(--muted);
+}
 .account-history ul {
   list-style: none;
   padding: 0;
@@ -5703,6 +5777,13 @@ h2 {
     grid-template-columns: 1fr;
   }
   .event-detail-heading {
+    flex-direction: column;
+  }
+  .event-reminder-grid {
+    grid-template-columns: 1fr;
+  }
+  .event-reminder-setup {
+    align-items: stretch;
     flex-direction: column;
   }
   .event-actions {

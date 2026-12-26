@@ -426,27 +426,28 @@ model AiMessage {
 }
 
 model CommunityEmailSettings {
-  communityId               String        @id @db.Uuid
-  provider                  EmailProvider @default(GMAIL)
-  host                      String        @db.VarChar(255)
-  port                      Int
-  secure                    Boolean
-  username                  String        @db.VarChar(320)
-  encryptedPassword         String        @db.Text
-  fromName                  String        @db.VarChar(120)
-  fromEmail                 String        @db.VarChar(320)
-  replyTo                   String?       @db.VarChar(320)
-  enabled                   Boolean       @default(false)
-  inviteEmailsEnabled       Boolean       @default(true)
-  announcementEmailsEnabled Boolean       @default(false)
-  lastTestedAt              DateTime?     @db.Timestamptz(6)
-  lastTestSucceeded         Boolean?
-  lastTestErrorCode         String?       @db.VarChar(80)
-  updatedById               String?       @db.Uuid
-  createdAt                 DateTime      @default(now()) @db.Timestamptz(6)
-  updatedAt                 DateTime      @updatedAt @db.Timestamptz(6)
-  community                 Community     @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  updatedBy                 User?         @relation("EmailSettingsUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+  communityId                String        @id @db.Uuid
+  provider                   EmailProvider @default(GMAIL)
+  host                       String        @db.VarChar(255)
+  port                       Int
+  secure                     Boolean
+  username                   String        @db.VarChar(320)
+  encryptedPassword          String        @db.Text
+  fromName                   String        @db.VarChar(120)
+  fromEmail                  String        @db.VarChar(320)
+  replyTo                    String?       @db.VarChar(320)
+  enabled                    Boolean       @default(false)
+  inviteEmailsEnabled        Boolean       @default(true)
+  announcementEmailsEnabled  Boolean       @default(false)
+  eventReminderEmailsEnabled Boolean       @default(false)
+  lastTestedAt               DateTime?     @db.Timestamptz(6)
+  lastTestSucceeded          Boolean?
+  lastTestErrorCode          String?       @db.VarChar(80)
+  updatedById                String?       @db.Uuid
+  createdAt                  DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt                  DateTime      @updatedAt @db.Timestamptz(6)
+  community                  Community     @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  updatedBy                  User?         @relation("EmailSettingsUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@index([updatedById])
 }

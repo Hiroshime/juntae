@@ -63,6 +63,7 @@ const publicSelection = {
   enabled: true,
   inviteEmailsEnabled: true,
   announcementEmailsEnabled: true,
+  eventReminderEmailsEnabled: true,
   lastTestedAt: true,
   lastTestSucceeded: true,
   lastTestErrorCode: true,
@@ -139,6 +140,7 @@ export async function saveCommunityEmailSettings(
     enabled: input.enabled,
     inviteEmailsEnabled: input.inviteEmailsEnabled,
     announcementEmailsEnabled: input.announcementEmailsEnabled,
+    eventReminderEmailsEnabled: input.eventReminderEmailsEnabled,
   };
   const transportChanged =
     !existing ||
