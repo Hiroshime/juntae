@@ -169,22 +169,35 @@ async function loadFinancialEvents(userId: string, communityId: string, requeste
   );
 }
 
+function reminderAudience(
+  communityId: string,
+  eventId: string,
+  kind: "RSVP" | "GOING",
+): Prisma.CommunityMemberWhereInput {
+  return {
+    communityId,
+    user: {
+      eventRsvps: kind === "GOING" ? { some: { eventId, status: "GOING" } } : { none: { eventId } },
+    },
+  };
+}
+
 export async function getEventReminderPanel(userId: string, communityId: string, eventId: string) {
   const context = await requireReminderAdmin(userId, communityId);
   const event = assertFound(
     await prisma.event.findFirst({
       where: { id: eventId, communityId },
-      select: { id: true, status: true, rsvps: { select: { userId: true } } },
+      select: { status: true },
     }),
     "Evento não encontrado.",
   );
-  const responded = event.rsvps.map((rsvp) => rsvp.userId);
-  const [noResponseCount, financialEvents] = await Promise.all([
+  const count = (kind: "RSVP" | "GOING") =>
     event.status === "PUBLISHED"
-      ? prisma.communityMember.count({
-          where: { communityId, ...(responded.length ? { userId: { notIn: responded } } : {}) },
-        })
-      : Promise.resolve(0),
+      ? prisma.communityMember.count({ where: reminderAudience(communityId, eventId, kind) })
+      : 0;
+  const [noResponseCount, goingCount, financialEvents] = await Promise.all([
+    count("RSVP"),
+    count("GOING"),
     loadFinancialEvents(userId, communityId),
   ]);
   const settings = context.community.emailSettings;
@@ -194,6 +207,7 @@ export async function getEventReminderPanel(userId: string, communityId: string,
       settings.eventReminderEmailsEnabled === true &&
       settings.lastTestSucceeded === true,
     noResponseCount,
+    goingCount,
     canSendRsvpReminder: event.status === "PUBLISHED" && noResponseCount > 0,
     financialEvents: financialEvents.map((item) => ({
       id: item.id,
@@ -210,7 +224,7 @@ async function sendOne(
   settings: EmailSettings,
   requestedById: string,
   recipient: { email: string },
-  kind: "EVENT_RSVP_REMINDER" | "EVENT_PAYMENT_REMINDER",
+  kind: "EVENT_RSVP_REMINDER" | "EVENT_GOING_REMINDER" | "EVENT_PAYMENT_REMINDER",
   subject: string,
   body: { text: string; html: string },
   password: string,
@@ -272,6 +286,7 @@ async function sendRsvpReminder(
   userId: string,
   communityId: string,
   eventId: string,
+  kind: "RSVP" | "GOING",
   context: ReminderContext,
   settings: EmailSettings,
   sender: EmailSender,
@@ -289,28 +304,43 @@ async function sendRsvpReminder(
         timezone: true,
         locationName: true,
         status: true,
-        rsvps: { select: { userId: true } },
       },
     }),
     "Evento não encontrado.",
   );
   if (event.status !== "PUBLISHED")
     throw new AppError(
-      "Lembretes de confirmação são enviados somente para eventos publicados.",
+      "Lembretes de presença são enviados somente para eventos publicados.",
       409,
       "RSVP_REMINDER_CLOSED",
     );
-  const responded = event.rsvps.map((rsvp) => rsvp.userId);
+  const going = kind === "GOING";
   const recipients = await prisma.communityMember.findMany({
-    where: { communityId, ...(responded.length ? { userId: { notIn: responded } } : {}) },
+    where: reminderAudience(communityId, eventId, kind),
     orderBy: { joinedAt: "asc" },
+    take: MAX_REMINDER_RECIPIENTS + 1,
     select: {
       displayName: true,
-      user: { select: { email: true, name: true } },
+      user: {
+        select: {
+          email: true,
+          name: true,
+          eventRsvps: {
+            where: { eventId, status: "GOING" },
+            select: { attendanceDays: { select: { date: true }, orderBy: { date: "asc" } } },
+          },
+        },
+      },
     },
   });
   if (!recipients.length)
-    throw new AppError("Todos os membros já responderam a este evento.", 409, "NO_RSVP_REMINDERS");
+    throw new AppError(
+      going
+        ? "Ninguém confirmou presença neste evento."
+        : "Todos os membros já responderam a este evento.",
+      409,
+      "NO_RSVP_REMINDERS",
+    );
   if (recipients.length > MAX_REMINDER_RECIPIENTS)
     throw new AppError(
       `O envio direto suporta até ${MAX_REMINDER_RECIPIENTS} destinatários.`,
@@ -321,29 +351,50 @@ async function sendRsvpReminder(
     `/app/${encodeURIComponent(context.community.slug)}/events/${event.id}`,
     getEnv().APP_URL,
   ).toString();
-  const subject = safeHeader(`Confirme sua presença — ${event.title}`);
+  const heading = going ? "Lembrete do evento" : "Confirme sua presença";
+  const intro = going
+    ? "Você confirmou presença no evento"
+    : "Não se esqueça de confirmar sua presença no evento";
+  const action = going ? "Ver evento no Juntaê" : "Confirmar presença no Juntaê";
+  const subject = safeHeader(`${heading} — ${event.title}`);
   const eventDate = formatEventDate(event);
   const location = event.locationName?.trim() || "Local ainda não informado";
   const description = event.description?.trim().slice(0, 1_000) || "";
   const password = decryptEmailCredential(communityId, settings.encryptedPassword);
   return runBatch(recipients, async (recipient) => {
     const name = recipient.displayName || recipient.user.name;
+    const days = recipient.user.eventRsvps?.[0]?.attendanceDays
+      .map(({ date }) => date.toLocaleDateString("pt-BR", { timeZone: "UTC" }))
+      .join(", ");
     const text = [
       `Olá, ${name}!`,
       "",
-      `Não se esqueça de confirmar sua presença no evento “${event.title}”.`,
+      `${intro} “${event.title}”.`,
       `Data: ${eventDate}`,
+      ...(days ? [`Seus dias confirmados: ${days}`] : []),
       `Local: ${location}`,
       ...(description ? [`Detalhes: ${description}`] : []),
       "",
-      `Confirme aqui: ${eventUrl}`,
+      `${action}: ${eventUrl}`,
     ].join("\n");
-    const html = `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#202124;max-width:640px"><p>Olá, <strong>${escapeHtml(name)}</strong>!</p><h2 style="color:#4d35ba">Confirme sua presença</h2><p>Não se esqueça de confirmar sua presença no evento <strong>${escapeHtml(event.title)}</strong>.</p><div style="background:#f5f2ff;border-radius:12px;padding:16px"><p style="margin:0 0 8px"><strong>Data:</strong> ${escapeHtml(eventDate)}</p><p style="margin:0"><strong>Local:</strong> ${escapeHtml(location)}</p>${description ? `<p style="margin:8px 0 0"><strong>Detalhes:</strong> ${escapeHtml(description).replaceAll("\n", "<br>")}</p>` : ""}</div><p><a href="${escapeHtml(eventUrl)}" style="display:inline-block;background:#4d35ba;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px">Confirmar presença no Juntaê</a></p><p style="color:#777;font-size:12px">Lembrete enviado manualmente por ${escapeHtml(context.user.name)} em ${escapeHtml(context.community.name)}.</p></div>`;
+    const html = `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#202124;max-width:640px">
+      <p>Olá, <strong>${escapeHtml(name)}</strong>!</p>
+      <h2 style="color:#4d35ba">${heading}</h2>
+      <p>${intro} <strong>${escapeHtml(event.title)}</strong>.</p>
+      <div style="background:#f5f2ff;border-radius:12px;padding:16px">
+        <p style="margin:0 0 8px"><strong>Data:</strong> ${escapeHtml(eventDate)}</p>
+        ${days ? `<p><strong>Seus dias confirmados:</strong> ${escapeHtml(days)}</p>` : ""}
+        <p style="margin:0"><strong>Local:</strong> ${escapeHtml(location)}</p>
+        ${description ? `<p style="margin:8px 0 0"><strong>Detalhes:</strong> ${escapeHtml(description).replaceAll("\n", "<br>")}</p>` : ""}
+      </div>
+      <p><a href="${escapeHtml(eventUrl)}" style="display:inline-block;background:#4d35ba;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px">${action}</a></p>
+      <p style="color:#777;font-size:12px">Lembrete enviado manualmente por ${escapeHtml(context.user.name)} em ${escapeHtml(context.community.name)}.</p>
+    </div>`;
     return sendOne(
       settings,
       userId,
       { email: recipient.user.email },
-      "EVENT_RSVP_REMINDER",
+      going ? "EVENT_GOING_REMINDER" : "EVENT_RSVP_REMINDER",
       subject,
       { text, html },
       password,
@@ -454,7 +505,7 @@ export async function sendEventReminder(
 ): Promise<EventReminderSendSummary> {
   const context = await requireReminderAdmin(userId, communityId);
   const settings = readySettings(context);
-  return input.kind === "RSVP"
-    ? sendRsvpReminder(userId, communityId, input.eventId, context, settings, sender)
+  return input.kind !== "PAYMENT"
+    ? sendRsvpReminder(userId, communityId, input.eventId, input.kind, context, settings, sender)
     : sendPaymentReminder(userId, communityId, input.eventIds, context, settings, sender);
 }

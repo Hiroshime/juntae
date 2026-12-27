@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import { lookup } from "node:dns/promises";
+import { lookup, Resolver } from "node:dns/promises";
 import nodemailer from "nodemailer";
 import { AppError } from "@/server/errors";
 
@@ -63,6 +63,37 @@ export function isPublicSmtpAddress(address: string) {
   return true;
 }
 
+async function querySmtpAddresses(host: string) {
+  try {
+    const entries = await lookup(host, { all: true, verbatim: true });
+    if (entries.length) return entries.map(({ address }) => address);
+  } catch {
+    // Some container resolvers fail a combined A/AAAA lookup. Query each family separately.
+  }
+  const resolver = new Resolver({ timeout: 2000, tries: 2 });
+  const results = await Promise.allSettled([resolver.resolve4(host), resolver.resolve6(host)]);
+  const addresses = results.flatMap((result) =>
+    result.status === "fulfilled" ? result.value : [],
+  );
+  if (addresses.length) return addresses;
+  if (
+    results.some(
+      (result) =>
+        result.status === "rejected" && !["ENODATA", "ENOTFOUND"].includes(result.reason?.code),
+    )
+  )
+    throw new AppError(
+      "O DNS do servidor do Juntaê falhou ao consultar o SMTP. Verifique o DNS do container e tente novamente.",
+      503,
+      "SMTP_DNS_UNAVAILABLE",
+    );
+  throw new AppError(
+    "O DNS não encontrou o servidor SMTP. Confira o nome informado e os filtros DNS da rede.",
+    400,
+    "SMTP_DNS_FAILED",
+  );
+}
+
 async function resolvePublicHost(host: string) {
   if (isIP(host))
     throw new AppError(
@@ -70,23 +101,14 @@ async function resolvePublicHost(host: string) {
       400,
       "UNSAFE_SMTP_HOST",
     );
-  let addresses: Array<{ address: string; family: number }>;
-  try {
-    addresses = await lookup(host, { all: true, verbatim: true });
-  } catch {
-    throw new AppError(
-      "Não foi possível localizar o servidor SMTP informado.",
-      400,
-      "SMTP_DNS_FAILED",
-    );
-  }
-  if (!addresses.length || addresses.some((entry) => !isPublicSmtpAddress(entry.address)))
+  const addresses = await querySmtpAddresses(host);
+  if (addresses.some((address) => !isPublicSmtpAddress(address)))
     throw new AppError(
       "O servidor SMTP precisa apontar somente para endereços públicos.",
       400,
       "UNSAFE_SMTP_HOST",
     );
-  return addresses[0].address;
+  return addresses.find((address) => isIP(address) === 4) ?? addresses[0];
 }
 
 export function classifyEmailError(error: unknown) {

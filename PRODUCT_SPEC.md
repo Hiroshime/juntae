@@ -663,6 +663,9 @@ por hora por comunidade/autor e registram somente metadados no histórico de ent
 
 - Confirmação de presença: disponível apenas em eventos `PUBLISHED` e enviado individualmente a
   membros ativos sem RSVP. A mensagem contém nome, data, local, detalhes e URL autenticada do evento.
+- Lembrete aos confirmados: envio separado em eventos `PUBLISHED` para membros atuais com RSVP
+  `GOING`. Inclui os dados do evento, link e os dias escolhidos em caso de presença parcial.
+  Os três tipos de lembrete compartilham o mesmo limite de lotes.
 - Pendência financeira: permite selecionar de um a dez eventos `PUBLISHED` ou `COMPLETED`, com conta
   aberta, válida e controle de pagamentos habilitado. Cada destinatário recebe somente seus próprios
   valores positivos ainda devidos, separados por evento e moeda; membros que deixaram a comunidade,
@@ -3360,6 +3363,8 @@ instalação, separado das comunidades, conforme a seção seguinte.
   certificado válido, timeout curto e bloquear leitura de arquivo/URL pelo cliente de e-mail.
 - Teste envia somente para o e-mail da conta do owner solicitante, no máximo cinco vezes por hora.
   Salvar configuração não implica teste bem-sucedido. Mudanças invalidam o teste anterior.
+- Se a consulta de nomes do sistema falhar, consultar A e AAAA separadamente pelo DNS configurado,
+  preservando as mesmas restrições sobre os endereços e a validação do certificado.
 - O owner controla separadamente as finalidades `convites`, `comunicados` e `lembretes manuais de
   eventos`, além do estado geral do remetente. Alterar somente essas finalidades não invalida um teste
   aprovado; alterar servidor, porta, usuário, senha, remetente ou reply-to exige novo teste.
@@ -3819,8 +3824,9 @@ Fornecer `docker-compose.yml` para desenvolvimento com PostgreSQL.
 
 Opcionalmente containerizar a aplicação, mas não é obrigatório para o MVP desde que o banco local seja simples de iniciar.
 
-A distribuição Docker da aplicação usa a imagem oficial Node 22 com Debian 13 slim, sem BusyBox.
-Atualizar os pacotes do sistema em todos os estágios, preservar certificados CA/OpenSSL, executar
+A distribuição Docker da aplicação usa a imagem oficial Node 22 com Debian 13 slim no build.
+Atualizar os pacotes nos estágios de construção e usar Debian 13 distroless com digest fixado na
+execução, sem Perl, tar, shell ou BusyBox. Preservar certificados CA e bibliotecas OpenSSL, executar
 como usuário sem privilégios e manter a aplicação das migrations pelo entrypoint. O PostgreSQL
 permanece separado. Atualizações de dependências de segurança devem manter lockfile e validar
 Prisma, build e regressões; o ambiente existente só recebe a correção ao substituir a imagem.

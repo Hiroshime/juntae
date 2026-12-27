@@ -4,9 +4,9 @@ import { eventReminderSchema } from "@/lib/validation/event-reminder";
 const eventId = "550e8400-e29b-41d4-a716-446655440000";
 
 describe("validação de lembretes de evento", () => {
-  it("aceita lembrete de RSVP para um evento", () => {
-    expect(eventReminderSchema.parse({ kind: "RSVP", eventId })).toEqual({
-      kind: "RSVP",
+  it.each(["RSVP", "GOING"])("aceita lembrete de %s para um evento", (kind) => {
+    expect(eventReminderSchema.parse({ kind, eventId })).toEqual({
+      kind,
       eventId,
     });
   });

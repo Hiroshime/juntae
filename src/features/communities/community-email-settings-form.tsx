@@ -50,6 +50,7 @@ const errorLabels: Record<string, string> = {
   SMTP_MESSAGE_REJECTED: "Mensagem recusada",
   SMTP_SEND_FAILED: "Envio recusado",
   SMTP_DNS_FAILED: "Servidor não encontrado",
+  SMTP_DNS_UNAVAILABLE: "Falha na consulta DNS do servidor",
   UNSAFE_SMTP_HOST: "Servidor não permitido",
   EMAIL_CREDENTIAL_UNREADABLE: "Credencial não pôde ser descriptografada",
 };
@@ -330,7 +331,7 @@ export function CommunityEmailSettingsForm({
               name="eventReminderEmailsEnabled"
               type="checkbox"
             />
-            Lembretes manuais de confirmação e pendências dos eventos
+            Lembretes de eventos para quem ainda não respondeu, confirmou presença ou tem pendências
           </label>
           <p className="field-help">
             Comunicados e lembretes ainda precisam ser disparados manualmente por um owner ou

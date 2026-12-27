@@ -18,11 +18,7 @@ export async function POST(request: Request, { params }: Context) {
     if (!ids.success) throw new AppError("Comunidade inválida.");
     const input = eventReminderSchema.safeParse(await request.json().catch(() => null));
     if (!input.success) throw new AppError(input.error.issues[0]?.message ?? "Lembrete inválido.");
-    await enforceRateLimit(
-      `event-reminder:${ids.data.communityId}:${user.id}:${input.data.kind}`,
-      5,
-      60 * 60 * 1_000,
-    );
+    await enforceRateLimit(`event-reminder:${ids.data.communityId}:${user.id}`, 5, 60 * 60 * 1_000);
     return NextResponse.json(await sendEventReminder(user.id, ids.data.communityId, input.data));
   } catch (error) {
     return routeErrorResponse(error);

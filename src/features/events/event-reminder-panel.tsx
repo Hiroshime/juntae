@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import type { EventReminderInput } from "@/lib/validation/event-reminder";
+
+type ReminderKind = EventReminderInput["kind"];
 
 type FinancialEvent = {
   id: string;
@@ -24,6 +27,7 @@ export function EventReminderPanel({
   currentEventId,
   emailReady,
   noResponseCount,
+  goingCount,
   canSendRsvpReminder,
   financialEvents,
 }: {
@@ -32,6 +36,7 @@ export function EventReminderPanel({
   currentEventId: string;
   emailReady: boolean;
   noResponseCount: number;
+  goingCount: number;
   canSendRsvpReminder: boolean;
   financialEvents: FinancialEvent[];
 }) {
@@ -39,7 +44,7 @@ export function EventReminderPanel({
     ? [currentEventId]
     : [];
   const [selectedIds, setSelectedIds] = useState<string[]>(initialFinancialIds);
-  const [pending, setPending] = useState<"RSVP" | "PAYMENT" | null>(null);
+  const [pending, setPending] = useState<ReminderKind | null>(null);
   const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
 
   function toggleEvent(eventId: string) {
@@ -50,17 +55,18 @@ export function EventReminderPanel({
     );
   }
 
-  async function send(kind: "RSVP" | "PAYMENT") {
+  async function send(kind: ReminderKind) {
     if (!emailReady) return;
     if (kind === "PAYMENT" && !selectedIds.length) {
       setMessage({ error: true, text: "Selecione ao menos um evento com pendência." });
       return;
     }
-    const confirmation =
-      kind === "RSVP"
-        ? `Enviar um lembrete individual para ${noResponseCount} ${noResponseCount === 1 ? "membro que ainda não respondeu" : "membros que ainda não responderam"}?`
-        : `Enviar cobranças individuais referentes a ${selectedIds.length} ${selectedIds.length === 1 ? "evento" : "eventos"}? Cada pessoa verá somente as próprias pendências.`;
-    if (!window.confirm(confirmation)) return;
+    const confirmation = {
+      RSVP: `Enviar um lembrete individual para ${noResponseCount} ${noResponseCount === 1 ? "membro que ainda não respondeu" : "membros que ainda não responderam"}?`,
+      GOING: `Enviar os detalhes do evento para ${goingCount} ${goingCount === 1 ? "pessoa que confirmou presença" : "pessoas que confirmaram presença"}?`,
+      PAYMENT: `Enviar cobranças individuais referentes a ${selectedIds.length} ${selectedIds.length === 1 ? "evento" : "eventos"}? Cada pessoa verá somente as próprias pendências.`,
+    };
+    if (!window.confirm(confirmation[kind])) return;
     setPending(kind);
     setMessage(null);
     try {
@@ -68,7 +74,7 @@ export function EventReminderPanel({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(
-          kind === "RSVP" ? { kind, eventId: currentEventId } : { kind, eventIds: selectedIds },
+          kind === "PAYMENT" ? { kind, eventIds: selectedIds } : { kind, eventId: currentEventId },
         ),
       });
       const result = (await response.json().catch(() => ({}))) as SendSummary;
@@ -104,8 +110,8 @@ export function EventReminderPanel({
       {!emailReady && (
         <div className="event-reminder-setup">
           <p className="muted">
-            Ative “Lembretes manuais de eventos” e conclua o teste do SMTP da comunidade antes de
-            enviar.
+            O proprietário da comunidade precisa ativar os lembretes de eventos e concluir o teste
+            de e-mail.
           </p>
           <Link className="button secondary" href={`/app/${communitySlug}/settings#email`}>
             Abrir configurações de e-mail
@@ -114,27 +120,49 @@ export function EventReminderPanel({
       )}
 
       <div className="event-reminder-grid">
-        <article className="event-reminder-option">
-          <div>
-            <h3>Confirmação de presença</h3>
-            <p className="muted small">
-              Envia os dados deste evento e o link de confirmação somente para quem ainda não
-              respondeu.
-            </p>
-          </div>
-          <strong>
-            {noResponseCount}{" "}
-            {noResponseCount === 1 ? "pessoa sem resposta" : "pessoas sem resposta"}
-          </strong>
-          <button
-            className="button secondary"
-            disabled={!emailReady || !canSendRsvpReminder || pending !== null}
-            onClick={() => void send("RSVP")}
-            type="button"
-          >
-            {pending === "RSVP" ? "Enviando…" : "Enviar lembrete de confirmação"}
-          </button>
-        </article>
+        <div className="event-reminder-audiences">
+          <article className="event-reminder-option">
+            <div>
+              <h3>Confirmação de presença</h3>
+              <p className="muted small">
+                Envia os dados deste evento e o link de confirmação somente para quem ainda não
+                respondeu.
+              </p>
+            </div>
+            <strong>
+              {noResponseCount}{" "}
+              {noResponseCount === 1 ? "pessoa sem resposta" : "pessoas sem resposta"}
+            </strong>
+            <button
+              className="button secondary"
+              disabled={!emailReady || !canSendRsvpReminder || pending !== null}
+              onClick={() => void send("RSVP")}
+              type="button"
+            >
+              {pending === "RSVP" ? "Enviando…" : "Enviar lembrete de confirmação"}
+            </button>
+          </article>
+          <article className="event-reminder-option">
+            <div>
+              <h3>Presença confirmada</h3>
+              <p className="muted small">
+                Envia data, local e link do evento para quem marcou “Vou”, incluindo os dias
+                escolhidos.
+              </p>
+            </div>
+            <strong>
+              {goingCount} {goingCount === 1 ? "pessoa confirmada" : "pessoas confirmadas"}
+            </strong>
+            <button
+              className="button secondary"
+              disabled={!emailReady || !goingCount || pending !== null}
+              onClick={() => void send("GOING")}
+              type="button"
+            >
+              {pending === "GOING" ? "Enviando…" : "Enviar lembrete aos confirmados"}
+            </button>
+          </article>
+        </div>
 
         <article className="event-reminder-option">
           <div>

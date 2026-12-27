@@ -10,6 +10,19 @@ export type ChangelogEntry = {
 // O teste unitário falha quando uma nova versão é criada sem atualizar este histórico.
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.35.0",
+    releasedAt: "2026-12-26",
+    title: "Lembretes para quem vai ao evento",
+    summary:
+      "Administradores agora podem enviar os detalhes do evento por e-mail para quem marcou “Vou”.",
+    highlights: [
+      "Cada pessoa recebe a data, o local e o link do evento. Quem escolheu dias específicos também recebe a lista desses dias.",
+      "Os lembretes para confirmados, para quem ainda não respondeu e para quem tem pendências financeiras têm botões separados.",
+      "Se a primeira consulta ao endereço do servidor de e-mail falhar, o Juntaê tenta novamente e explica melhor o problema.",
+      "Atualizamos as dependências e removemos ferramentas desnecessárias da imagem Docker para reduzir riscos de segurança.",
+    ],
+  },
+  {
     version: "0.34.0",
     releasedAt: "2026-12-26",
     title: "Lembretes de eventos por e-mail",

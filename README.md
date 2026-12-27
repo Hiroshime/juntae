@@ -56,9 +56,10 @@ docker compose down -v
 
 ## Dependências e imagem de segurança
 
-A imagem da aplicação usa `node:22.23.5-trixie-slim` (Debian), com pacotes de sistema atualizados,
-OpenSSL e certificados CA. Ela mantém o usuário sem privilégios e o comando de migração/inicialização.
-A base da aplicação não usa BusyBox; o PostgreSQL continua em seu container separado.
+O build usa `node:22.23.5-trixie-slim`. A imagem final usa o mesmo Node em Debian 13 distroless
+com certificados CA e bibliotecas OpenSSL, sem Perl, tar, shell ou npm. O processo sem privilégios
+executa `deploy/start.mjs`, que aplica as migrations antes de iniciar o Next.js. O PostgreSQL
+continua separado. Para manutenção, use comandos diretos com `node` em vez de abrir um shell.
 Next.js e `eslint-config-next` usam 15.5.29. O override de `@prisma/config` fixa `effect` em 3.22.1,
 pois a versão do Prisma instalada ainda solicita 3.21.0. Validar a configuração e geração do Prisma
 ao remover esse override em uma atualização futura.
@@ -110,7 +111,7 @@ Substitua `SEU_USUARIO` e publique uma versão imutável junto com a tag conveni
 ```bash
 docker buildx build \
   --platform linux/amd64,linux/arm64 \
-  --tag docker.io/SEU_USUARIO/juntae:0.34.0 \
+  --tag docker.io/SEU_USUARIO/juntae:0.35.0 \
   --tag docker.io/SEU_USUARIO/juntae:latest \
   --push .
 ```
@@ -125,9 +126,9 @@ repositório GitHub, configure em **Settings → Secrets and variables → Actio
 - variável `DOCKERHUB_USERNAME` com seu usuário;
 - secret `DOCKERHUB_TOKEN` com um access token do Docker Hub — nunca use ou salve a senha da conta.
 
-Depois abra **Actions → Publicar imagem Docker → Run workflow**, informe `0.34.0` e execute. O workflow
-publicará `SEU_USUARIO/juntae:0.34.0` e `SEU_USUARIO/juntae:latest`. Fazer push de uma tag Git como
-`v0.34.0` também publica automaticamente as tags `0.34.0` e `latest`.
+Depois abra **Actions → Publicar imagem Docker → Run workflow**, informe `0.35.0` e execute. O workflow
+publicará `SEU_USUARIO/juntae:0.35.0` e `SEU_USUARIO/juntae:latest`. Fazer push de uma tag Git como
+`v0.35.0` também publica automaticamente as tags `0.35.0` e `latest`.
 
 ### 2. Preparar as variáveis do ZimaOS
 
@@ -187,7 +188,7 @@ materializados nele. Preserve `.env.zima` em um gerenciador de senhas ou backup 
 
 ### Atualizações e backup
 
-Para atualizar, publique uma nova versão imutável, como `0.34.0`, altere `JUNTAE_IMAGE`, gere novamente
+Para atualizar, publique uma nova versão imutável, como `0.35.0`, altere `JUNTAE_IMAGE`, gere novamente
 o Compose e atualize/reimporte o aplicativo no ZimaOS. O container aplicará apenas as migrations ainda
 pendentes. Evite depender somente de `latest`, pois uma tag versionada permite rollback previsível.
 
@@ -675,7 +676,8 @@ atômicos e impede dois saques simultâneos pelo mesmo gladiador.
 Owners encontram **Configurações → E-mail da comunidade**. Cada grupo pode cadastrar sua própria
 conta Gmail/Google Workspace ou SMTP público, sem compartilhar credenciais com outras comunidades.
 Depois de salvar, envie um teste para o e-mail de login do owner; somente configurações ativas e com
-teste aprovado podem enviar. O owner habilita separadamente **Convites** e **Comunicados**. No
+teste aprovado podem enviar. O owner habilita separadamente **Convites**, **Comunicados** e
+**Lembretes de eventos**. No
 formulário **Novo convite**, o destinatário é opcional e não fica vinculado ao token: se o SMTP
 falhar, o link ainda aparece para cópia manual.
 
@@ -684,6 +686,21 @@ em `EMAIL_CREDENTIALS_ENCRYPTION_KEY`; faça backup dela em um gerenciador de se
 enquanto houver credenciais salvas. Para Gmail, ative a verificação em duas etapas e use uma senha de
 aplicativo, nunca a senha principal. SMTP personalizado aceita somente hostnames públicos nas portas
 465/TLS ou 587/STARTTLS; destinos internos são recusados para proteger a rede do ZimaOS.
+
+Se o teste indicar falha de DNS, confira a resolução no container da aplicação. No Portainer,
+execute este comando diretamente, adaptando o hostname ao provedor:
+
+```bash
+node -e "require('node:dns').lookup('smtp.gmail.com',{all:true},(err,ips)=>console.log(err?.code || ips))"
+```
+
+Confira o DNS do host e do container, os filtros do Pi-hole e o acesso à internet pela rede
+externa do Compose. O Juntaê tenta consultas A e AAAA separadas se a consulta do sistema falhar.
+Após corrigir a rede, repita o teste para liberar os envios.
+
+Em **Eventos → Lembretes por e-mail**, o proprietário ou administrador pode enviar os detalhes
+a quem marcou **Vou**, solicitar uma resposta aos membros sem confirmação registrada ou lembrar
+pendências financeiras. Cada pessoa recebe uma mensagem individual com seus próprios dados.
 
 As migrations `0019_community_email_settings` e `0020_announcement_emails` criam a configuração,
 as finalidades e um histórico sem corpo, token ou senha. Owners veem as dez tentativas mais recentes.

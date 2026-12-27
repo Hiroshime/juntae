@@ -32,39 +32,39 @@ RUN DATABASE_URL=postgresql://juntae:build-only@localhost:5432/juntae?schema=pub
   APP_URL=http://localhost:3000 \
   npm run build
 
-FROM ${NODE_IMAGE} AS runner
+FROM ${NODE_IMAGE} AS production-dependencies
 
 RUN apt-get update \
   && apt-get upgrade -y \
   && apt-get install -y --no-install-recommends ca-certificates openssl \
-  && rm -rf /var/lib/apt/lists/* \
-  && groupadd --system --gid 1001 nodejs \
-  && useradd --system --uid 1001 --gid nodejs --no-create-home nextjs
+  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+
+COPY prisma ./prisma
+COPY prisma.config.ts ./
+RUN DATABASE_URL=postgresql://juntae:build-only@localhost:5432/juntae?schema=public \
+  node_modules/.bin/prisma generate
+
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd AS runner
+WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
 
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev \
-  && npm cache clean --force \
-  && rm -rf /usr/local/lib/node_modules/npm \
-  && rm -f /usr/local/bin/npm /usr/local/bin/npx
+COPY --from=production-dependencies /usr/local/bin/node /usr/local/bin/node
+COPY --from=production-dependencies /app/ ./
+COPY --from=builder /app/assets ./assets
+COPY --from=builder --chown=1001:1001 /app/.next ./.next
+COPY --from=builder /app/next.config.ts ./next.config.ts
+COPY deploy/start.mjs ./
 
-COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
-COPY --from=builder --chown=nextjs:nodejs /app/prisma.config.ts ./prisma.config.ts
-RUN DATABASE_URL=postgresql://juntae:build-only@localhost:5432/juntae?schema=public \
-  node_modules/.bin/prisma generate
-
-COPY --from=builder --chown=nextjs:nodejs /app/assets ./assets
-COPY --from=builder --chown=nextjs:nodejs /app/.next ./.next
-COPY --from=builder --chown=nextjs:nodejs /app/next.config.ts ./next.config.ts
-
-USER nextjs
+USER 1001:1001
 
 EXPOSE 3000
 
-CMD ["sh", "-c", "node_modules/.bin/prisma migrate deploy && exec node_modules/.bin/next start"]
+CMD ["node", "start.mjs"]

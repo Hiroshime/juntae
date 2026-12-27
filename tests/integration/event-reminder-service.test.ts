@@ -103,6 +103,7 @@ describe.sequential("lembretes manuais de eventos", () => {
     expect(panel).toMatchObject({
       emailReady: true,
       noResponseCount: 3,
+      goingCount: 1,
       canSendRsvpReminder: true,
     });
     expect(panel.financialEvents).toEqual(
@@ -157,6 +158,73 @@ describe.sequential("lembretes manuais de eventos", () => {
     expect(messages[0].text).toContain("Não se esqueça de confirmar sua presença");
     expect(messages[0].text).toContain(`/events/${firstEventId}`);
     expect(messages[0].html).toContain("Confirmar presença no Juntaê");
+  });
+
+  it("lembra apenas quem vai, respeitando presença parcial e membros atuais", async () => {
+    const event = await prisma.event.create({
+      data: {
+        communityId,
+        createdById: ownerId,
+        title: "Passeio <praia>",
+        startsAt: new Date("2030-11-20T12:00:00Z"),
+        endsAt: new Date("2030-11-23T12:00:00Z"),
+        timezone: "America/Sao_Paulo",
+        allowPartialAttendance: true,
+        rsvps: {
+          create: [
+            { userId: ownerId, status: "NOT_GOING" },
+            { userId: adminId, status: "MAYBE" },
+            { userId: outsiderId, status: "GOING" },
+            {
+              userId: debtorId,
+              status: "GOING",
+              attendingSpecificDays: true,
+              attendanceDays: { create: [{ date: new Date("2030-11-22") }] },
+            },
+          ],
+        },
+      },
+    });
+    const input = { kind: "GOING" as const, eventId: event.id };
+    const messages: SmtpMessage[] = [];
+    const sender = async (message: SmtpMessage) => {
+      messages.push(message);
+    };
+    expect(await getEventReminderPanel(adminId, communityId, event.id)).toMatchObject({
+      goingCount: 1,
+      noResponseCount: 1,
+    });
+    await expect(sendEventReminder(silentId, communityId, input, sender)).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(await sendEventReminder(adminId, communityId, input, sender)).toEqual({
+      total: 1,
+      sent: 1,
+      failed: 0,
+    });
+    expect(messages[0].to).toContain("event-reminder-debtor-");
+    expect(messages[0].text).toContain("Seus dias confirmados: 22/11/2030");
+    expect(messages[0].text).toContain(`/events/${event.id}`);
+    expect(messages[0].html).toContain("Passeio &lt;praia&gt;");
+    expect(messages[0].html).toContain("Ver evento no Juntaê");
+    expect(messages[0].html).not.toContain("Confirmar presença");
+    expect(
+      await prisma.emailDelivery.count({
+        where: { communityId, kind: "EVENT_GOING_REMINDER", status: "SENT" },
+      }),
+    ).toBe(1);
+    await prisma.eventRsvp.update({
+      where: { eventId_userId: { eventId: event.id, userId: debtorId } },
+      data: { status: "MAYBE" },
+    });
+    await expect(sendEventReminder(adminId, communityId, input, sender)).rejects.toMatchObject({
+      code: "NO_RSVP_REMINDERS",
+    });
+    await prisma.event.update({ where: { id: event.id }, data: { status: "COMPLETED" } });
+    await expect(sendEventReminder(adminId, communityId, input, sender)).rejects.toMatchObject({
+      code: "RSVP_REMINDER_CLOSED",
+    });
+    expect(messages).toHaveLength(1);
   });
 
   it("protege permissão, comunidade e finalidade de envio", async () => {

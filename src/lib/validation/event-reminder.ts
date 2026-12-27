@@ -9,7 +9,7 @@ export const eventReminderParamsSchema = z
 export const eventReminderSchema = z.discriminatedUnion("kind", [
   z
     .object({
-      kind: z.literal("RSVP"),
+      kind: z.enum(["RSVP", "GOING"]),
       eventId,
     })
     .strict(),
