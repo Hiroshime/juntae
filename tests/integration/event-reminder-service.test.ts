@@ -133,10 +133,17 @@ describe.sequential("lembretes manuais de eventos", () => {
     expect(messages[0].text).toContain("Passeio");
     expect(messages[0].text).toContain("150,00");
     expect(messages[0].text).toContain("Chapolin Colorado");
+    expect(messages[0].html).not.toContain("admin");
+    expect(messages[0].text).not.toContain("admin");
     expect(messages[0].text).not.toContain("silent");
     expect(
       await prisma.emailDelivery.count({
-        where: { communityId, kind: "EVENT_PAYMENT_REMINDER", status: "SENT" },
+        where: {
+          communityId,
+          requestedById: adminId,
+          kind: "EVENT_PAYMENT_REMINDER",
+          status: "SENT",
+        },
       }),
     ).toBe(1);
   });
@@ -158,6 +165,10 @@ describe.sequential("lembretes manuais de eventos", () => {
     expect(messages[0].text).toContain("Não se esqueça de confirmar sua presença");
     expect(messages[0].text).toContain(`/events/${firstEventId}`);
     expect(messages[0].html).toContain("Confirmar presença no Juntaê");
+    for (const message of messages) {
+      expect(message.html).not.toContain("enviado manualmente por");
+      expect(message.text).not.toContain("enviado manualmente por");
+    }
   });
 
   it("lembra apenas quem vai, respeitando presença parcial e membros atuais", async () => {
@@ -207,6 +218,8 @@ describe.sequential("lembretes manuais de eventos", () => {
     expect(messages[0].text).toContain(`/events/${event.id}`);
     expect(messages[0].html).toContain("Passeio &lt;praia&gt;");
     expect(messages[0].html).toContain("Ver evento no Juntaê");
+    expect(messages[0].html).not.toContain("admin");
+    expect(messages[0].text).not.toContain("admin");
     expect(messages[0].html).not.toContain("Confirmar presença");
     expect(
       await prisma.emailDelivery.count({

@@ -69,7 +69,6 @@ async function requireReminderAdmin(userId: string, communityId: string) {
       where: { communityId_userId: { communityId, userId } },
       select: {
         role: true,
-        user: { select: { name: true } },
         community: {
           select: {
             name: true,
@@ -388,7 +387,6 @@ async function sendRsvpReminder(
         ${description ? `<p style="margin:8px 0 0"><strong>Detalhes:</strong> ${escapeHtml(description).replaceAll("\n", "<br>")}</p>` : ""}
       </div>
       <p><a href="${escapeHtml(eventUrl)}" style="display:inline-block;background:#4d35ba;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px">${action}</a></p>
-      <p style="color:#777;font-size:12px">Lembrete enviado manualmente por ${escapeHtml(context.user.name)} em ${escapeHtml(context.community.name)}.</p>
     </div>`;
     return sendOne(
       settings,
@@ -483,7 +481,7 @@ async function sendPaymentReminder(
       "",
       "Abra os links acima para conferir a composição da conta e os pagamentos já registrados.",
     ].join("\n");
-    const html = `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#202124;max-width:640px"><p>Olá, <strong>${escapeHtml(name)}</strong>!</p><h2 style="color:#4d35ba">Lembrete de pendência financeira</h2><p>Constam valores pendentes nos seguintes eventos:</p><ul style="padding-left:22px">${htmlRows}</ul><div style="background:#fff4df;border-radius:12px;padding:16px;margin:18px 0"><strong>Ainda falta acertar: ${escapeHtml(totalText)}.</strong></div><p>Evite cobranças pelo <strong>Chapolin Colorado</strong> — ele é brabo. 😄</p><p style="color:#666">Abra cada evento para conferir a composição da conta e os pagamentos já registrados.</p><p style="color:#777;font-size:12px">Lembrete enviado manualmente por ${escapeHtml(context.user.name)} em ${escapeHtml(context.community.name)}.</p></div>`;
+    const html = `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#202124;max-width:640px"><p>Olá, <strong>${escapeHtml(name)}</strong>!</p><h2 style="color:#4d35ba">Lembrete de pendência financeira</h2><p>Constam valores pendentes nos seguintes eventos:</p><ul style="padding-left:22px">${htmlRows}</ul><div style="background:#fff4df;border-radius:12px;padding:16px;margin:18px 0"><strong>Ainda falta acertar: ${escapeHtml(totalText)}.</strong></div><p>Evite cobranças pelo <strong>Chapolin Colorado</strong> — ele é brabo. 😄</p><p style="color:#666">Abra cada evento para conferir a composição da conta e os pagamentos já registrados.</p></div>`;
     return sendOne(
       settings,
       userId,
