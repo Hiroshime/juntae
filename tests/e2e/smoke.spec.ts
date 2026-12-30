@@ -233,6 +233,7 @@ test("tema visual pode ser escolhido e persiste", async ({ page }) => {
 });
 
 test("cadastro, comunidade e convite funcionam ponta a ponta", async ({ browser, page }) => {
+  test.setTimeout(120_000);
   const unique = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const communityName = `Turma E2E ${unique}`;
 
@@ -278,6 +279,15 @@ test("cadastro, comunidade e convite funcionam ponta a ponta", async ({ browser,
   await expect(page.getByRole("heading", { name: communityName })).toBeVisible();
 
   await page.getByRole("link", { name: "Configurações" }).click();
+  await page.getByText("Personalizar e-mail do convite").click();
+  await page.getByLabel("Assunto do convite").fill("Venha para {{comunidade}}");
+  await page.getByLabel("Mensagem do convite").fill("Olá, **turma**!");
+  await expect(page.locator(".invite-preview")).toContainText(`Venha para ${communityName}`);
+  await page.getByRole("button", { name: "Salvar modelo da comunidade" }).click();
+  await expect(page.getByText("Modelo salvo para os administradores da comunidade.")).toBeVisible();
+  await page.reload();
+  await page.getByText("Personalizar e-mail do convite").click();
+  await expect(page.getByLabel("Mensagem do convite")).toHaveValue("Olá, **turma**!");
   await page.getByRole("button", { name: "Gerar link de convite" }).click();
   const inviteUrl = await page.locator(".generated-link code").textContent();
   expect(inviteUrl).toContain("/join/");
@@ -294,6 +304,25 @@ test("cadastro, comunidade e convite funcionam ponta a ponta", async ({ browser,
   await memberPage.getByLabel("Confirmar senha").fill("senha-e2e-123");
   await memberPage.getByRole("button", { name: "Criar conta" }).click();
   await expect(memberPage.getByRole("heading", { name: communityName })).toBeVisible();
+  await page.getByRole("link", { name: "Escalas", exact: true }).click();
+  await page
+    .getByLabel("Cadastrar na agenda de")
+    .selectOption({ label: "Membro E2E · Sem escala ativa" });
+  await expect(page.getByLabel(/Avisar Membro E2E/).first()).toBeDisabled();
+  await page.getByLabel("Nome da escala").fill("Turno cadastrado pela administração");
+  await page.getByRole("button", { name: "Criar escala para Membro E2E" }).click();
+  await expect(page.getByText("Registro salvo na agenda de Membro E2E.")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByLabel("Observação opcional").fill("Folga do plantão");
+  await page.getByRole("button", { name: "Adicionar à agenda de Membro E2E" }).click();
+  await expect(page.getByText("Registro salvo na agenda de Membro E2E.")).toHaveCount(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await memberPage.getByRole("link", { name: "Escalas", exact: true }).click();
+  await expect(memberPage.getByLabel("Cadastrar na agenda de")).toHaveCount(0);
+  await expect(
+    memberPage.getByRole("heading", { name: "Turno cadastrado pela administração" }),
+  ).toBeVisible();
+  await expect(memberPage.getByText("Folga do plantão")).toBeVisible();
   await memberContext.close();
 
   const database = new PrismaClient();
@@ -328,7 +357,11 @@ test("escala 12x36, calendário e override funcionam ponta a ponta", async ({ pa
     .locator("form")
     .filter({ has: page.getByLabel("Nome da escala") })
     .first();
-  const initialDate = await scheduleCreateForm.getByLabel("Data inicial").inputValue();
+  // Keep the night shift, next day and extra day off in the displayed month.
+  const month = (await scheduleCreateForm.getByLabel("Data inicial").inputValue()).slice(0, 7);
+  const initialDate = `${month}-10`;
+  await scheduleCreateForm.getByLabel("Data inicial").fill(initialDate);
+  await scheduleCreateForm.getByLabel("Primeiro dia do ciclo").fill(initialDate);
   await scheduleCreateForm.getByLabel("Nome da escala").fill("Plantão 12x36 E2E");
   await scheduleCreateForm.getByLabel("Dias trabalhando").fill("1");
   await scheduleCreateForm.getByLabel("Dias de folga").fill("1");

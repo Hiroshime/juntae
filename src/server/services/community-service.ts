@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { Prisma, type CommunityRole } from "@prisma/client";
 import type { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
+import type { InviteTemplate } from "@/lib/invite-template";
 import type {
   createCommunitySchema,
   createInviteSchema,
@@ -240,6 +241,28 @@ export async function removeMember(actorId: string, communityId: string, targetU
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );
+}
+
+export async function getInviteTemplate(actorId: string, communityId: string) {
+  await requireAdmin(actorId, communityId);
+  return prisma.inviteEmailTemplate.findUnique({
+    where: { communityId },
+    select: { subject: true, body: true },
+  });
+}
+
+export async function saveInviteTemplate(
+  actorId: string,
+  communityId: string,
+  template: InviteTemplate,
+) {
+  await requireAdmin(actorId, communityId);
+  return prisma.inviteEmailTemplate.upsert({
+    where: { communityId },
+    create: { communityId, ...template },
+    update: template,
+    select: { subject: true, body: true },
+  });
 }
 
 export async function createInvite(actorId: string, communityId: string, input: CreateInviteInput) {

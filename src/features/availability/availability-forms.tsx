@@ -1,6 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import type { AgendaTarget } from "./member-agenda";
+import { AgendaNotice, agendaSuccess } from "./agenda-notice";
 import { useState, type FormEvent } from "react";
 import type { AvailabilityStatus } from "@prisma/client";
 import {
@@ -29,7 +31,9 @@ export function AvailabilityForms({
   timezone,
   initialDate,
   overrides,
+  target,
 }: {
+  target?: AgendaTarget;
   communityId: string;
   timezone: string;
   initialDate: string;
@@ -89,18 +93,40 @@ export function AvailabilityForms({
       };
     }
 
-    const response = await fetch(`/api/communities/${communityId}/availability`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const result = (await response.json().catch(() => ({}))) as { error?: string };
+    const response = await fetch(
+      target
+        ? `/api/communities/${communityId}/members/${target.userId}/agenda`
+        : `/api/communities/${communityId}/availability`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(
+          target ? { kind: "OVERRIDE", entry: body, notify: form.has("notify") } : body,
+        ),
+      },
+    ).catch(() => null);
+    if (!response) {
+      setPending(false);
+      setMessage({
+        kind: "error",
+        text: "Falha na conexão. Confira a agenda antes de tentar novamente.",
+      });
+      return;
+    }
+    const result = (await response.json().catch(() => ({}))) as {
+      error?: string;
+      email?: string;
+      warning?: string;
+    };
     setPending(false);
     if (!response.ok) {
       setMessage({ kind: "error", text: result.error ?? "Não foi possível salvar." });
       return;
     }
-    setMessage({ kind: "success", text: "Disponibilidade adicionada." });
+    setMessage({
+      kind: result.warning ? "error" : "success",
+      text: agendaSuccess(target, "Disponibilidade adicionada.", result),
+    });
     formElement.reset();
     setAllDay(true);
     setPeriod("MORNING");
@@ -169,7 +195,7 @@ export function AvailabilityForms({
   const dateTimeEndDefault = `${initialDate}T18:00`;
 
   return (
-    <div className="grid grid-2 availability-editor">
+    <div className={target ? undefined : "grid grid-2 availability-editor"}>
       <section className="card">
         <div className="card-header">
           <div>
@@ -286,150 +312,163 @@ export function AvailabilityForms({
             <textarea id="override-note" maxLength={500} name="note" rows={2} />
           </div>
           <p className="field-help">Todos os horários são interpretados em {timezone}.</p>
+          {target && <AgendaNotice target={target} />}
           {message && (
             <div className={message.kind} role={message.kind === "error" ? "alert" : "status"}>
               {message.text}
             </div>
           )}
           <button className="button" disabled={pending} type="submit">
-            {pending ? "Salvando…" : "Adicionar à agenda"}
+            {pending
+              ? "Salvando…"
+              : target
+                ? `Adicionar à agenda de ${target.name}`
+                : "Adicionar à agenda"}
           </button>
         </form>
       </section>
-      <section className="card">
-        <div className="card-header">
-          <div>
-            <h2>Ocorrências manuais</h2>
-            <p className="muted small">Sempre prevalecem sobre a escala recorrente.</p>
+      {!target && (
+        <section className="card">
+          <div className="card-header">
+            <div>
+              <h2>Ocorrências manuais</h2>
+              <p className="muted small">Sempre prevalecem sobre a escala recorrente.</p>
+            </div>
+            <span>{overrides.length}</span>
           </div>
-          <span>{overrides.length}</span>
-        </div>
-        {overrides.length ? (
-          <div className="override-list">
-            {overrides.map((item) => (
-              <article className="override-row" key={item.id}>
-                <div>
-                  <span className={`availability-badge ${statusClass(item.status)}`}>
-                    {availabilityStatusLabels[item.status]}
-                  </span>
-                  <strong>
-                    {new Intl.DateTimeFormat("pt-BR", {
-                      timeZone: timezone,
-                      dateStyle: "medium",
-                      ...(item.allDay ? {} : { timeStyle: "short" }),
-                    }).format(new Date(item.startAt))}
-                  </strong>
-                  {item.note && <span className="muted small">{item.note}</span>}
-                </div>
-                <div className="member-actions">
-                  <button
-                    className="button ghost"
-                    disabled={pending}
-                    onClick={() => setEditingId(editingId === item.id ? null : item.id)}
-                    type="button"
-                  >
-                    {editingId === item.id ? "Cancelar" : "Editar"}
-                  </button>
-                  <button
-                    className="button danger-outline"
-                    disabled={pending}
-                    onClick={() => remove(item.id)}
-                    type="button"
-                  >
-                    Remover
-                  </button>
-                </div>
-                {editingId === item.id && (
-                  <form className="form inline-edit-form" onSubmit={(event) => update(event, item)}>
-                    {item.allDay ? (
-                      <div className="form-row">
-                        <div className="field">
-                          <label htmlFor={`edit-override-start-${item.id}`}>Data inicial</label>
-                          <input
-                            defaultValue={civilDateInTimeZone(new Date(item.startAt), timezone)}
-                            id={`edit-override-start-${item.id}`}
-                            name="startDate"
-                            required
-                            type="date"
-                          />
-                        </div>
-                        <div className="field">
-                          <label htmlFor={`edit-override-end-${item.id}`}>Data final</label>
-                          <input
-                            defaultValue={addCivilDays(
-                              civilDateInTimeZone(new Date(item.endAt), timezone),
-                              -1,
-                            )}
-                            id={`edit-override-end-${item.id}`}
-                            name="endDate"
-                            required
-                            type="date"
-                          />
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="form-row">
-                        <div className="field">
-                          <label htmlFor={`edit-override-start-${item.id}`}>Início</label>
-                          <input
-                            defaultValue={dateTimeLocalInTimeZone(new Date(item.startAt), timezone)}
-                            id={`edit-override-start-${item.id}`}
-                            name="startAt"
-                            required
-                            type="datetime-local"
-                          />
-                        </div>
-                        <div className="field">
-                          <label htmlFor={`edit-override-end-${item.id}`}>Fim</label>
-                          <input
-                            defaultValue={dateTimeLocalInTimeZone(new Date(item.endAt), timezone)}
-                            id={`edit-override-end-${item.id}`}
-                            name="endAt"
-                            required
-                            type="datetime-local"
-                          />
-                        </div>
-                      </div>
-                    )}
-                    <div className="field">
-                      <label htmlFor={`edit-override-status-${item.id}`}>Status</label>
-                      <select
-                        defaultValue={item.status}
-                        id={`edit-override-status-${item.id}`}
-                        name="status"
-                      >
-                        {editableAvailabilityStatuses.map((status) => (
-                          <option key={status} value={status}>
-                            {availabilityStatusLabels[status]}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="field">
-                      <label htmlFor={`edit-override-note-${item.id}`}>Observação</label>
-                      <textarea
-                        defaultValue={item.note ?? ""}
-                        id={`edit-override-note-${item.id}`}
-                        maxLength={500}
-                        name="note"
-                        rows={2}
-                      />
-                    </div>
-                    <button className="button" disabled={pending} type="submit">
-                      Salvar alterações
+          {overrides.length ? (
+            <div className="override-list">
+              {overrides.map((item) => (
+                <article className="override-row" key={item.id}>
+                  <div>
+                    <span className={`availability-badge ${statusClass(item.status)}`}>
+                      {availabilityStatusLabels[item.status]}
+                    </span>
+                    <strong>
+                      {new Intl.DateTimeFormat("pt-BR", {
+                        timeZone: timezone,
+                        dateStyle: "medium",
+                        ...(item.allDay ? {} : { timeStyle: "short" }),
+                      }).format(new Date(item.startAt))}
+                    </strong>
+                    {item.note && <span className="muted small">{item.note}</span>}
+                  </div>
+                  <div className="member-actions">
+                    <button
+                      className="button ghost"
+                      disabled={pending}
+                      onClick={() => setEditingId(editingId === item.id ? null : item.id)}
+                      type="button"
+                    >
+                      {editingId === item.id ? "Cancelar" : "Editar"}
                     </button>
-                  </form>
-                )}
-              </article>
-            ))}
-          </div>
-        ) : (
-          <div className="empty-state compact">
-            <span className="empty-icon">🗓️</span>
-            <p>Você ainda não adicionou ocorrências manuais.</p>
-          </div>
-        )}
-      </section>
+                    <button
+                      className="button danger-outline"
+                      disabled={pending}
+                      onClick={() => remove(item.id)}
+                      type="button"
+                    >
+                      Remover
+                    </button>
+                  </div>
+                  {editingId === item.id && (
+                    <form
+                      className="form inline-edit-form"
+                      onSubmit={(event) => update(event, item)}
+                    >
+                      {item.allDay ? (
+                        <div className="form-row">
+                          <div className="field">
+                            <label htmlFor={`edit-override-start-${item.id}`}>Data inicial</label>
+                            <input
+                              defaultValue={civilDateInTimeZone(new Date(item.startAt), timezone)}
+                              id={`edit-override-start-${item.id}`}
+                              name="startDate"
+                              required
+                              type="date"
+                            />
+                          </div>
+                          <div className="field">
+                            <label htmlFor={`edit-override-end-${item.id}`}>Data final</label>
+                            <input
+                              defaultValue={addCivilDays(
+                                civilDateInTimeZone(new Date(item.endAt), timezone),
+                                -1,
+                              )}
+                              id={`edit-override-end-${item.id}`}
+                              name="endDate"
+                              required
+                              type="date"
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="form-row">
+                          <div className="field">
+                            <label htmlFor={`edit-override-start-${item.id}`}>Início</label>
+                            <input
+                              defaultValue={dateTimeLocalInTimeZone(
+                                new Date(item.startAt),
+                                timezone,
+                              )}
+                              id={`edit-override-start-${item.id}`}
+                              name="startAt"
+                              required
+                              type="datetime-local"
+                            />
+                          </div>
+                          <div className="field">
+                            <label htmlFor={`edit-override-end-${item.id}`}>Fim</label>
+                            <input
+                              defaultValue={dateTimeLocalInTimeZone(new Date(item.endAt), timezone)}
+                              id={`edit-override-end-${item.id}`}
+                              name="endAt"
+                              required
+                              type="datetime-local"
+                            />
+                          </div>
+                        </div>
+                      )}
+                      <div className="field">
+                        <label htmlFor={`edit-override-status-${item.id}`}>Status</label>
+                        <select
+                          defaultValue={item.status}
+                          id={`edit-override-status-${item.id}`}
+                          name="status"
+                        >
+                          {editableAvailabilityStatuses.map((status) => (
+                            <option key={status} value={status}>
+                              {availabilityStatusLabels[status]}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="field">
+                        <label htmlFor={`edit-override-note-${item.id}`}>Observação</label>
+                        <textarea
+                          defaultValue={item.note ?? ""}
+                          id={`edit-override-note-${item.id}`}
+                          maxLength={500}
+                          name="note"
+                          rows={2}
+                        />
+                      </div>
+                      <button className="button" disabled={pending} type="submit">
+                        Salvar alterações
+                      </button>
+                    </form>
+                  )}
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="empty-state compact">
+              <span className="empty-icon">🗓️</span>
+              <p>Você ainda não adicionou ocorrências manuais.</p>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

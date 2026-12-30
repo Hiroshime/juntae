@@ -4,7 +4,11 @@ import { CommunitySettingsForms } from "@/features/communities/community-setting
 import { CommunityAiSettingsForm } from "@/features/communities/community-ai-settings-form";
 import { CommunityEmailSettingsForm } from "@/features/communities/community-email-settings-form";
 import { requirePageUser } from "@/lib/auth/page-session";
-import { getMembershipBySlug, listInvites } from "@/server/services/community-service";
+import {
+  getMembershipBySlug,
+  getInviteTemplate,
+  listInvites,
+} from "@/server/services/community-service";
 import { getCommunityAiSettings } from "@/server/services/community-ai-service";
 import { getCommunityEmailSettings } from "@/server/services/email-settings-service";
 
@@ -19,12 +23,13 @@ export default async function CommunitySettingsPage({
   const user = await requirePageUser(`/app/${slug}/settings`);
   const membership = await getMembershipBySlug(user.id, slug);
   if (!membership || membership.role === "MEMBER") notFound();
-  const [invites, email, ai] = await Promise.all([
+  const [invites, email, ai, template] = await Promise.all([
     listInvites(user.id, membership.communityId),
     membership.role === "OWNER"
       ? getCommunityEmailSettings(user.id, membership.communityId)
       : Promise.resolve(null),
     getCommunityAiSettings(user.id, membership.communityId),
+    getInviteTemplate(user.id, membership.communityId),
   ]);
 
   return (
@@ -41,7 +46,12 @@ export default async function CommunitySettingsPage({
               </p>
             </div>
           </div>
-          <CommunitySettingsForms community={membership.community} invites={invites} />
+          <CommunitySettingsForms
+            community={membership.community}
+            invites={invites}
+            initialTemplate={template}
+            adminName={user.name}
+          />
           <div className="settings-secondary-section">
             <CommunityAiSettingsForm
               communityId={membership.communityId}

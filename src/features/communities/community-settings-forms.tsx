@@ -2,6 +2,12 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  defaultInviteTemplate,
+  renderInviteTemplate,
+  type InviteTemplate,
+} from "@/lib/invite-template";
+import { RichText } from "@/components/rich-text";
 
 type Community = {
   id: string;
@@ -24,14 +30,55 @@ type Invite = {
 export function CommunitySettingsForms({
   community,
   invites,
+  initialTemplate,
+  adminName,
 }: {
   community: Community;
   invites: Invite[];
+  initialTemplate: InviteTemplate | null;
+  adminName: string;
 }) {
   const router = useRouter();
   const [settingsMessage, setSettingsMessage] = useState<string | null>(null);
-  const [inviteMessage, setInviteMessage] = useState<string | null>(null);
+  const [inviteMessage, setInviteMessage] = useState<{ text: string; error: boolean } | null>(null);
+  function showInviteMessage(text: string, error = false) {
+    setInviteMessage({ text, error });
+  }
   const [generatedUrl, setGeneratedUrl] = useState<string | null>(null);
+  const [template, setTemplate] = useState(initialTemplate ?? defaultInviteTemplate);
+  const [savedTemplate, setSavedTemplate] = useState(initialTemplate ?? defaultInviteTemplate);
+  const [recipient, setRecipient] = useState("");
+  const [busy, setBusy] = useState<"save" | "send" | null>(null);
+  const [templateMessage, setTemplateMessage] = useState("");
+  const preview = renderInviteTemplate(template, community.name, adminName);
+
+  function changeTemplate(next: InviteTemplate) {
+    setTemplate(next);
+    setTemplateMessage("");
+  }
+
+  async function saveTemplate() {
+    setBusy("save");
+    setTemplateMessage("");
+    try {
+      const response = await fetch(`/api/communities/${community.id}/invites/template`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(template),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Erro ao salvar o modelo.");
+      setSavedTemplate(template);
+      setTemplateMessage("Modelo salvo para os administradores da comunidade.");
+      router.refresh();
+    } catch (error) {
+      setTemplateMessage(
+        error instanceof Error ? error.message : "Não foi possível salvar o modelo.",
+      );
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function saveCommunity(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,34 +102,45 @@ export function CommunitySettingsForms({
     const expiration = String(form.get("expiresAt") ?? "");
     const maxUses = String(form.get("maxUses") ?? "");
     const recipientEmail = String(form.get("recipientEmail") ?? "");
-    const response = await fetch(`/api/communities/${community.id}/invites`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        expiresAt: expiration ? new Date(expiration).toISOString() : null,
-        maxUses: maxUses ? Number(maxUses) : null,
-        recipientEmail: recipientEmail || null,
-      }),
-    });
-    const data = (await response.json()) as {
-      error?: string;
-      url?: string;
-      email?: { status: "SENT" | "FAILED"; message?: string } | null;
-    };
-    if (!response.ok || !data.url) {
-      setInviteMessage(data.error ?? "Falha ao criar convite.");
-      return;
+    setBusy("send");
+    try {
+      const response = await fetch(`/api/communities/${community.id}/invites`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expiresAt: expiration ? new Date(expiration).toISOString() : null,
+          maxUses: maxUses ? Number(maxUses) : null,
+          recipientEmail: recipientEmail || null,
+          template: recipientEmail ? template : undefined,
+        }),
+      });
+      const data = (await response.json()) as {
+        error?: string;
+        url?: string;
+        email?: { status: "SENT" | "FAILED"; message?: string } | null;
+      };
+      if (!response.ok || !data.url) {
+        showInviteMessage(data.error ?? "Falha ao criar convite.", true);
+        return;
+      }
+      setGeneratedUrl(data.url);
+      showInviteMessage(
+        data.email?.status === "SENT"
+          ? "Convite criado e enviado por e-mail. O link completo é exibido somente agora."
+          : data.email?.status === "FAILED"
+            ? `Convite criado, mas o e-mail falhou: ${data.email.message ?? "verifique o SMTP"}`
+            : "Convite criado. O link completo é exibido somente agora.",
+        data.email?.status === "FAILED",
+      );
+      formElement.reset();
+      if (data.email?.status === "SENT") changeTemplate(savedTemplate);
+      setRecipient("");
+      router.refresh();
+    } catch {
+      showInviteMessage("O envio falhou. Confira os convites gerados antes de repetir.", true);
+    } finally {
+      setBusy(null);
     }
-    setGeneratedUrl(data.url);
-    setInviteMessage(
-      data.email?.status === "SENT"
-        ? "Convite criado e enviado por e-mail. O link completo é exibido somente agora."
-        : data.email?.status === "FAILED"
-          ? `Convite criado, mas o e-mail falhou: ${data.email.message ?? "verifique o SMTP"}`
-          : "Convite criado. O link completo é exibido somente agora.",
-    );
-    formElement.reset();
-    router.refresh();
   }
 
   async function revokeInvite(inviteId: string) {
@@ -91,17 +149,17 @@ export function CommunitySettingsForms({
     });
     if (!response.ok) {
       const data = (await response.json()) as { error?: string };
-      setInviteMessage(data.error ?? "Falha ao revogar convite.");
+      showInviteMessage(data.error ?? "Falha ao revogar convite.", true);
       return;
     }
-    setInviteMessage("Convite revogado.");
+    showInviteMessage("Convite revogado.");
     router.refresh();
   }
 
   async function copyInvite() {
     if (!generatedUrl) return;
     await navigator.clipboard.writeText(generatedUrl);
-    setInviteMessage("Link copiado.");
+    showInviteMessage("Link copiado.");
   }
 
   return (
@@ -156,10 +214,10 @@ export function CommunitySettingsForms({
         <form className="form" onSubmit={createInvite}>
           {inviteMessage && (
             <div
-              className={inviteMessage.includes("falhou") ? "error" : "success"}
-              role={inviteMessage.includes("falhou") ? "alert" : "status"}
+              className={inviteMessage.error ? "error" : "success"}
+              role={inviteMessage.error ? "alert" : "status"}
             >
-              {inviteMessage}
+              {inviteMessage.text}
             </div>
           )}
           <div className="field">
@@ -167,6 +225,8 @@ export function CommunitySettingsForms({
             <input
               id="invite-recipient-email"
               name="recipientEmail"
+              value={recipient}
+              onChange={(e) => setRecipient(e.target.value)}
               placeholder="pessoa@exemplo.com"
               type="email"
             />
@@ -174,6 +234,63 @@ export function CommunitySettingsForms({
               O convite continua sendo um link comum e não fica vinculado a este endereço.
             </span>
           </div>
+          <details className="invite-template">
+            <summary>Personalizar e-mail do convite</summary>
+            <div className="form">
+              <div className="field">
+                <label htmlFor="invite-subject">Assunto do convite</label>
+                <input
+                  id="invite-subject"
+                  maxLength={160}
+                  value={template.subject}
+                  onChange={(e) => changeTemplate({ ...template, subject: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="invite-body">Mensagem do convite</label>
+                <textarea
+                  id="invite-body"
+                  rows={7}
+                  maxLength={3000}
+                  value={template.body}
+                  onChange={(e) => changeTemplate({ ...template, body: e.target.value })}
+                />
+                <span className="field-help">
+                  Use {"{{comunidade}}"} e {"{{administrador}}"} para inserir os nomes. Aceita
+                  **negrito**, *itálico* e listas. O link de entrada é incluído automaticamente.
+                </span>
+              </div>
+              <div className="invite-preview">
+                <div className="eyebrow">Prévia do e-mail</div>
+                <strong>{preview.subject}</strong>
+                <RichText value={preview.body} />
+                <span className="pill">Abrir convite</span>
+              </div>
+              <p className="field-help">
+                As alterações valem para este envio. Salve o modelo se quiser que todos os
+                administradores possam reutilizá-lo.
+              </p>
+              <div className="actions compact-actions">
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={!!busy}
+                  onClick={() => void saveTemplate()}
+                >
+                  {busy === "save" ? "Salvando…" : "Salvar modelo da comunidade"}
+                </button>
+                <button
+                  type="button"
+                  className="button ghost"
+                  disabled={!!busy}
+                  onClick={() => changeTemplate(defaultInviteTemplate)}
+                >
+                  Usar texto padrão
+                </button>
+              </div>
+              {templateMessage && <p role="status">{templateMessage}</p>}
+            </div>
+          </details>
           <div className="field">
             <label htmlFor="invite-expiration">Expira em (opcional)</label>
             <input id="invite-expiration" name="expiresAt" type="datetime-local" />
@@ -182,8 +299,12 @@ export function CommunitySettingsForms({
             <label htmlFor="invite-max-uses">Limite de usos (opcional)</label>
             <input id="invite-max-uses" name="maxUses" type="number" min={1} max={100} />
           </div>
-          <button className="button" type="submit">
-            Gerar link de convite
+          <button className="button" disabled={!!busy} type="submit">
+            {busy === "send"
+              ? "Gerando convite…"
+              : recipient.trim()
+                ? "Gerar e enviar convite"
+                : "Gerar link de convite"}
           </button>
         </form>
         {generatedUrl && (

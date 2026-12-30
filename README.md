@@ -111,7 +111,7 @@ Substitua `SEU_USUARIO` e publique uma versão imutável junto com a tag conveni
 ```bash
 docker buildx build \
   --platform linux/amd64,linux/arm64 \
-  --tag docker.io/SEU_USUARIO/juntae:0.35.1 \
+  --tag docker.io/SEU_USUARIO/juntae:0.36.0 \
   --tag docker.io/SEU_USUARIO/juntae:latest \
   --push .
 ```
@@ -126,9 +126,9 @@ repositório GitHub, configure em **Settings → Secrets and variables → Actio
 - variável `DOCKERHUB_USERNAME` com seu usuário;
 - secret `DOCKERHUB_TOKEN` com um access token do Docker Hub — nunca use ou salve a senha da conta.
 
-Depois abra **Actions → Publicar imagem Docker → Run workflow**, informe `0.35.1` e execute. O workflow
-publicará `SEU_USUARIO/juntae:0.35.1` e `SEU_USUARIO/juntae:latest`. Fazer push de uma tag Git como
-`v0.35.1` também publica automaticamente as tags `0.35.1` e `latest`.
+Depois abra **Actions → Publicar imagem Docker → Run workflow**, informe `0.36.0` e execute. O workflow
+publicará `SEU_USUARIO/juntae:0.36.0` e `SEU_USUARIO/juntae:latest`. Fazer push de uma tag Git como
+`v0.36.0` também publica automaticamente as tags `0.36.0` e `latest`.
 
 ### 2. Preparar as variáveis do ZimaOS
 
@@ -188,7 +188,7 @@ materializados nele. Preserve `.env.zima` em um gerenciador de senhas ou backup 
 
 ### Atualizações e backup
 
-Para atualizar, publique uma nova versão imutável, como `0.35.1`, altere `JUNTAE_IMAGE`, gere novamente
+Para atualizar, publique uma nova versão imutável, como `0.36.0`, altere `JUNTAE_IMAGE`, gere novamente
 o Compose e atualize/reimporte o aplicativo no ZimaOS. O container aplicará apenas as migrations ainda
 pendentes. Evite depender somente de `latest`, pois uma tag versionada permite rollback previsível.
 
@@ -677,9 +677,21 @@ Owners encontram **Configurações → E-mail da comunidade**. Cada grupo pode c
 conta Gmail/Google Workspace ou SMTP público, sem compartilhar credenciais com outras comunidades.
 Depois de salvar, envie um teste para o e-mail de login do owner; somente configurações ativas e com
 teste aprovado podem enviar. O owner habilita separadamente **Convites**, **Comunicados** e
-**Lembretes de eventos**. No
+**Lembretes de eventos** e **Avisos de agenda**. No
 formulário **Novo convite**, o destinatário é opcional e não fica vinculado ao token: se o SMTP
 falhar, o link ainda aparece para cópia manual.
+
+Em **Configurações → Novo convite → Personalizar e-mail do convite**, edite o assunto e a
+mensagem. Use `{{comunidade}}` e `{{administrador}}` para preencher os nomes. O botão de entrada
+é incluído automaticamente com o endereço público de `APP_URL`. **Salvar modelo da comunidade**
+reutiliza o texto nos próximos convites. Para personalizar só um envio, basta preencher o endereço
+do destinatário e clicar em **Gerar e enviar convite**.
+
+Em **Escalas → Cadastrar na agenda de**, a administração pode escolher um membro e criar sua
+escala ou registrar uma ocorrência avulsa. Para avisar por e-mail, o proprietário deve primeiro
+habilitar os avisos de agenda em **E-mail da comunidade**. Depois marque a opção de aviso no
+cadastro desejado. Se o envio falhar, a agenda já estará salva. A migration
+`0048_schedule_emails_invite_template` é aplicada automaticamente na inicialização pelo Docker.
 
 Senhas SMTP são cifradas com AES-256-GCM e nunca voltam para o navegador. A chave-mestra fica apenas
 em `EMAIL_CREDENTIALS_ENCRYPTION_KEY`; faça backup dela em um gerenciador de senhas e não a troque

@@ -6,6 +6,7 @@ import {
 } from "@prisma/client";
 import {
   addCivilDays,
+  civilDateInTimeZone,
   civilDateRange,
   daysBetweenCivilDates,
   formatCivilDate,
@@ -18,6 +19,7 @@ import { prisma } from "@/lib/db/prisma";
 import type {
   AvailabilityOverrideInput,
   CalendarQuery,
+  MemberAgendaInput,
   ScheduleRuleInput,
 } from "@/lib/validation/availability";
 import {
@@ -33,6 +35,9 @@ import {
   type WeeklyPattern,
 } from "@/server/domain/schedules";
 import { AppError, assertFound } from "@/server/errors";
+import { enforceRateLimit } from "@/lib/http/rate-limit";
+import { sendScheduleNotice } from "@/server/services/email-settings-service";
+import type { SmtpMessage } from "@/server/email/smtp-sender";
 
 const memberSelection = {
   userId: true,
@@ -130,6 +135,124 @@ function overrideData(input: AvailabilityOverrideInput) {
     status: input.status,
     note: input.note || null,
   };
+}
+
+export async function getAgendaAdministration(actorId: string, communityId: string) {
+  const actor = await requireMembership(actorId, communityId);
+  if (actor.role === "MEMBER")
+    throw new AppError(
+      "Apenas administradores podem cadastrar para outra pessoa.",
+      403,
+      "FORBIDDEN",
+    );
+  const [members, settings] = await Promise.all([
+    prisma.communityMember.findMany({
+      where: { communityId, userId: { not: actorId } },
+      select: {
+        userId: true,
+        displayName: true,
+        user: {
+          select: {
+            name: true,
+            timezone: true,
+            scheduleRules: {
+              where: { communityId, status: "ACTIVE" },
+              select: { startDate: true, endDate: true },
+            },
+          },
+        },
+      },
+    }),
+    prisma.communityEmailSettings.findUnique({
+      where: { communityId },
+      select: { enabled: true, lastTestSucceeded: true, scheduleEmailsEnabled: true },
+    }),
+  ]);
+  const now = new Date();
+  return {
+    emailReady: Boolean(
+      settings?.enabled && settings.lastTestSucceeded && settings.scheduleEmailsEnabled,
+    ),
+    members: members
+      .map(({ userId, displayName, user }) => {
+        const today = civilDateInTimeZone(now, user.timezone);
+        return {
+          userId,
+          name: displayName || user.name,
+          timezone: user.timezone,
+          active: user.scheduleRules.some(
+            (rule) =>
+              formatCivilDate(rule.startDate) <= today &&
+              (!rule.endDate || formatCivilDate(rule.endDate) >= today),
+          ),
+        };
+      })
+      .sort((a, b) => Number(a.active) - Number(b.active) || a.name.localeCompare(b.name, "pt-BR")),
+  };
+}
+
+export async function createMemberAgendaEntry(
+  actorId: string,
+  communityId: string,
+  userId: string,
+  input: MemberAgendaInput,
+  sender?: (message: SmtpMessage) => Promise<void>,
+) {
+  if (actorId === userId) throw new AppError("Use sua própria agenda para este cadastro.");
+  const id = await prisma.$transaction(
+    async (tx) => {
+      const actor = await tx.communityMember.findUnique({
+        where: { communityId_userId: { communityId, userId: actorId } },
+        select: { role: true },
+      });
+      if (!actor || actor.role === "MEMBER")
+        throw new AppError(
+          "Apenas administradores podem cadastrar para outra pessoa.",
+          403,
+          "FORBIDDEN",
+        );
+      const target = assertFound(
+        await tx.communityMember.findUnique({
+          where: { communityId_userId: { communityId, userId } },
+          select: { user: { select: { timezone: true } } },
+        }),
+        "Membro não encontrado nesta comunidade.",
+      );
+      if (input.kind === "SCHEDULE") {
+        return (
+          await tx.scheduleRule.create({
+            data: { ...scheduleData(input.entry), communityId, userId },
+            select: { id: true },
+          })
+        ).id;
+      }
+      const entry = input.entry.allDay
+        ? { ...input.entry, timezone: target.user.timezone }
+        : input.entry;
+      return (
+        await tx.availabilityOverride.create({
+          data: { ...overrideData(entry), communityId, userId },
+          select: { id: true },
+        })
+      ).id;
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+  );
+  if (!input.notify) return { id, email: null };
+  try {
+    await enforceRateLimit(`schedule-email:${communityId}:${actorId}`, 20, 3600000);
+    await sendScheduleNotice(actorId, communityId, userId, input, sender);
+    return { id, email: "SENT" as const };
+  } catch (error) {
+    return {
+      id,
+      email: "FAILED" as const,
+      warning:
+        error instanceof AppError && error.status === 429
+          ? "O limite de avisos por hora foi atingido."
+          : "O aviso não foi enviado. Confira a configuração e o histórico de e-mails.",
+    };
+  }
 }
 
 export async function createScheduleRule(

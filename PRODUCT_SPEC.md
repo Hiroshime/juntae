@@ -245,6 +245,7 @@ Pode:
 
 - editar informações da comunidade;
 - convidar membros;
+- cadastrar escalas e ocorrências na agenda de outros membros;
 - remover membros;
 - promover/rebaixar administradores;
 - criar/editar/cancelar qualquer evento;
@@ -552,6 +553,20 @@ Não esconder o cálculo do usuário.
 - qualquer membro pode cadastrar uma folga extra própria como override `DAY_OFF` de dia inteiro;
 - folga extra pode cobrir uma data ou intervalo e pode ter observação;
 - folga extra prevalece sobre a escala recorrente conforme a prioridade de overrides.
+
+## 9.9 Cadastro pela administração
+
+Em Escalas, `OWNER` e `ADMIN` podem escolher outro membro atual da comunidade, ver se ele tem
+escala ativa hoje e cadastrar uma regra recorrente ou uma ocorrência manual no fuso da pessoa.
+A rota `POST /api/communities/[communityId]/members/[userId]/agenda` verifica os dois vínculos.
+O cadastro pertence ao membro, que pode editá-lo e removê-lo. Essa ação não libera a consulta de
+observações pessoais nem a edição ou exclusão de registros de terceiros.
+
+O aviso individual por e-mail começa desmarcado e exige a finalidade de agenda habilitada pelo
+proprietário e o SMTP ativo e testado. A mensagem identifica a administração da comunidade,
+informa o período e inclui um link para o registro na agenda, sem a observação pessoal.
+O destino vem do cadastro do membro. Limite de 20 avisos por hora por comunidade e administrador.
+Falha ou limite de envio preserva o cadastro, com aviso na interface.
 
 ---
 
@@ -967,6 +982,14 @@ Usuário autenticado:
 1. abre convite;
 2. confirma entrada;
 3. entra na comunidade.
+
+## 13.3 Modelo de convite
+
+O proprietário e os administradores podem personalizar assunto e mensagem, conferir a prévia e
+salvar um modelo compartilhado por comunidade. O modelo aceita `{{comunidade}}` e
+`{{administrador}}` e usa a formatação segura dos comunicados. O link é gerado a partir de
+`APP_URL` e incluído automaticamente em cada envio, sem persistir o token no modelo.
+Alterações avulsas não substituem o modelo salvo. O controle de remetente continua com o proprietário.
 
 ---
 
@@ -3365,8 +3388,8 @@ instalação, separado das comunidades, conforme a seção seguinte.
   Salvar configuração não implica teste bem-sucedido. Mudanças invalidam o teste anterior.
 - Se a consulta de nomes do sistema falhar, consultar A e AAAA separadamente pelo DNS configurado,
   preservando as mesmas restrições sobre os endereços e a validação do certificado.
-- O owner controla separadamente as finalidades `convites`, `comunicados` e `lembretes manuais de
-  eventos`, além do estado geral do remetente. Alterar somente essas finalidades não invalida um teste
+- O owner controla separadamente as finalidades `convites`, `comunicados`, `avisos de agenda` e
+  `lembretes manuais de eventos`. Alterar somente essas finalidades não invalida um teste
   aprovado; alterar servidor, porta, usuário, senha, remetente ou reply-to exige novo teste.
 - O formulário de convite aceita destinatário opcional. O endereço serve apenas para entrega e não
   vincula o token ao e-mail. Só enviar se a configuração estiver ativa e com último teste aprovado;

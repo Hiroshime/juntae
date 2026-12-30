@@ -1,6 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import type { AgendaTarget } from "./member-agenda";
+import { AgendaNotice, agendaSuccess } from "./agenda-notice";
 import { useState, type FormEvent } from "react";
 import { availabilityStatusLabels, statusClass } from "@/features/availability/status";
 
@@ -84,7 +86,9 @@ export function ScheduleManager({
   initialDate,
   schedules,
   holidays,
+  target,
 }: {
+  target?: AgendaTarget;
   communityId: string;
   initialDate: string;
   schedules: Rule[];
@@ -111,6 +115,8 @@ export function ScheduleManager({
     const result = (await response.json().catch(() => ({}))) as {
       error?: string;
       preview?: typeof preview;
+      email?: string;
+      warning?: string;
     };
     if (!response.ok) throw new Error(result.error ?? "Não foi possível concluir a operação.");
     return result;
@@ -143,12 +149,19 @@ export function ScheduleManager({
     setPending(true);
     setMessage(null);
     try {
-      await request(
-        `/api/communities/${communityId}/schedules`,
+      const form = new FormData(formElement);
+      const entry = payloadFromForm(form, ruleType);
+      const result = await request(
+        target
+          ? `/api/communities/${communityId}/members/${target.userId}/agenda`
+          : `/api/communities/${communityId}/schedules`,
         "POST",
-        payloadFromForm(new FormData(formElement), ruleType),
+        target ? { kind: "SCHEDULE", entry, notify: form.has("notify") } : entry,
       );
-      setMessage({ kind: "success", text: "Escala recorrente criada." });
+      setMessage({
+        kind: result.warning ? "error" : "success",
+        text: agendaSuccess(target, "Escala recorrente criada.", result),
+      });
       setPreview([]);
       formElement.reset();
       router.refresh();
@@ -228,7 +241,7 @@ export function ScheduleManager({
   }
 
   return (
-    <div className="grid schedule-layout">
+    <div className={target ? undefined : "grid schedule-layout"}>
       <section className="card">
         <div className="card-header">
           <div>
@@ -319,6 +332,7 @@ export function ScheduleManager({
             </fieldset>
           )}
           <ScheduleHoursFields idPrefix="schedule" />
+          {target && <AgendaNotice target={target} />}
           {message && (
             <div className={message.kind} role={message.kind === "error" ? "alert" : "status"}>
               {message.text}
@@ -334,7 +348,7 @@ export function ScheduleManager({
               Visualizar prévia
             </button>
             <button className="button" disabled={pending} type="submit">
-              Criar escala
+              {target ? `Criar escala para ${target.name}` : "Criar escala"}
             </button>
           </div>
         </form>
@@ -360,164 +374,177 @@ export function ScheduleManager({
           </div>
         )}
       </section>
-      <section className="card">
-        <div className="card-header">
-          <div>
-            <h2>Minhas escalas</h2>
-            <p className="muted small">A escala ativa mais recentemente alterada tem prioridade.</p>
+      {!target && (
+        <section className="card">
+          <div className="card-header">
+            <div>
+              <h2>Minhas escalas</h2>
+              <p className="muted small">
+                A escala ativa mais recentemente alterada tem prioridade.
+              </p>
+            </div>
+            <span>{schedules.length}</span>
           </div>
-          <span>{schedules.length}</span>
-        </div>
-        {schedules.length ? (
-          <div className="schedule-list">
-            {schedules.map((rule) => (
-              <article className="schedule-row" key={rule.id}>
-                <div>
-                  <span
-                    className={`status-dot ${rule.status === "ACTIVE" ? "active" : "inactive"}`}
-                  >
-                    {rule.status === "ACTIVE" ? "Ativa" : "Pausada"}
-                  </span>
-                  <h3>{rule.name}</h3>
-                  <p className="muted small">
-                    {rule.ruleType === "CYCLE"
-                      ? `${rule.workDays}×${rule.restDays} desde ${rule.anchorDate?.slice(0, 10)}`
-                      : "Padrão semanal"}
-                    {rule.workStartMinute != null && rule.workEndMinute != null
-                      ? ` · ${minuteToTime(rule.workStartMinute)}–${minuteToTime(rule.workEndMinute)}${rule.workEndMinute < rule.workStartMinute ? " (noturno)" : ""}`
-                      : " · dia inteiro"}
-                  </p>
-                </div>
-                <div className="member-actions">
-                  <button
-                    className="button ghost"
-                    disabled={pending}
-                    onClick={() => setEditingId(editingId === rule.id ? null : rule.id)}
-                    type="button"
-                  >
-                    {editingId === rule.id ? "Cancelar" : "Editar"}
-                  </button>
-                  <button
-                    className="button ghost"
-                    disabled={pending}
-                    onClick={() => changeStatus(rule)}
-                    type="button"
-                  >
-                    {rule.status === "ACTIVE" ? "Pausar" : "Ativar"}
-                  </button>
-                  <button
-                    className="button danger-outline"
-                    disabled={pending}
-                    onClick={() => remove(rule.id)}
-                    type="button"
-                  >
-                    Remover
-                  </button>
-                </div>
-                {editingId === rule.id && (
-                  <form className="form inline-edit-form" onSubmit={(event) => update(event, rule)}>
-                    <div className="field">
-                      <label htmlFor={`edit-schedule-name-${rule.id}`}>Nome da escala</label>
-                      <input
-                        defaultValue={rule.name}
-                        id={`edit-schedule-name-${rule.id}`}
-                        name="name"
-                        required
-                      />
-                    </div>
-                    <div className="form-row">
+          {schedules.length ? (
+            <div className="schedule-list">
+              {schedules.map((rule) => (
+                <article className="schedule-row" key={rule.id}>
+                  <div>
+                    <span
+                      className={`status-dot ${rule.status === "ACTIVE" ? "active" : "inactive"}`}
+                    >
+                      {rule.status === "ACTIVE" ? "Ativa" : "Pausada"}
+                    </span>
+                    <h3>{rule.name}</h3>
+                    <p className="muted small">
+                      {rule.ruleType === "CYCLE"
+                        ? `${rule.workDays}×${rule.restDays} desde ${rule.anchorDate?.slice(0, 10)}`
+                        : "Padrão semanal"}
+                      {rule.workStartMinute != null && rule.workEndMinute != null
+                        ? ` · ${minuteToTime(rule.workStartMinute)}–${minuteToTime(rule.workEndMinute)}${rule.workEndMinute < rule.workStartMinute ? " (noturno)" : ""}`
+                        : " · dia inteiro"}
+                    </p>
+                  </div>
+                  <div className="member-actions">
+                    <button
+                      className="button ghost"
+                      disabled={pending}
+                      onClick={() => setEditingId(editingId === rule.id ? null : rule.id)}
+                      type="button"
+                    >
+                      {editingId === rule.id ? "Cancelar" : "Editar"}
+                    </button>
+                    <button
+                      className="button ghost"
+                      disabled={pending}
+                      onClick={() => changeStatus(rule)}
+                      type="button"
+                    >
+                      {rule.status === "ACTIVE" ? "Pausar" : "Ativar"}
+                    </button>
+                    <button
+                      className="button danger-outline"
+                      disabled={pending}
+                      onClick={() => remove(rule.id)}
+                      type="button"
+                    >
+                      Remover
+                    </button>
+                  </div>
+                  {editingId === rule.id && (
+                    <form
+                      className="form inline-edit-form"
+                      onSubmit={(event) => update(event, rule)}
+                    >
                       <div className="field">
-                        <label htmlFor={`edit-schedule-start-${rule.id}`}>Data inicial</label>
+                        <label htmlFor={`edit-schedule-name-${rule.id}`}>Nome da escala</label>
                         <input
-                          defaultValue={rule.startDate}
-                          id={`edit-schedule-start-${rule.id}`}
-                          name="startDate"
+                          defaultValue={rule.name}
+                          id={`edit-schedule-name-${rule.id}`}
+                          name="name"
                           required
-                          type="date"
                         />
                       </div>
-                      <div className="field">
-                        <label htmlFor={`edit-schedule-end-${rule.id}`}>Data final opcional</label>
-                        <input
-                          defaultValue={rule.endDate ?? ""}
-                          id={`edit-schedule-end-${rule.id}`}
-                          name="endDate"
-                          type="date"
-                        />
-                      </div>
-                    </div>
-                    {rule.ruleType === "CYCLE" ? (
-                      <div className="form-row cycle-fields">
+                      <div className="form-row">
                         <div className="field">
-                          <label htmlFor={`edit-schedule-anchor-${rule.id}`}>Início do ciclo</label>
+                          <label htmlFor={`edit-schedule-start-${rule.id}`}>Data inicial</label>
                           <input
-                            defaultValue={rule.anchorDate ?? rule.startDate}
-                            id={`edit-schedule-anchor-${rule.id}`}
-                            name="anchorDate"
+                            defaultValue={rule.startDate}
+                            id={`edit-schedule-start-${rule.id}`}
+                            name="startDate"
                             required
                             type="date"
                           />
                         </div>
                         <div className="field">
-                          <label htmlFor={`edit-schedule-work-${rule.id}`}>Dias trabalhando</label>
+                          <label htmlFor={`edit-schedule-end-${rule.id}`}>
+                            Data final opcional
+                          </label>
                           <input
-                            defaultValue={rule.workDays ?? 1}
-                            id={`edit-schedule-work-${rule.id}`}
-                            max={30}
-                            min={1}
-                            name="workDays"
-                            required
-                            type="number"
-                          />
-                        </div>
-                        <div className="field">
-                          <label htmlFor={`edit-schedule-rest-${rule.id}`}>Dias de folga</label>
-                          <input
-                            defaultValue={rule.restDays ?? 1}
-                            id={`edit-schedule-rest-${rule.id}`}
-                            max={30}
-                            min={1}
-                            name="restDays"
-                            required
-                            type="number"
+                            defaultValue={rule.endDate ?? ""}
+                            id={`edit-schedule-end-${rule.id}`}
+                            name="endDate"
+                            type="date"
                           />
                         </div>
                       </div>
-                    ) : (
-                      <fieldset className="weekday-picker">
-                        <legend>Dias de trabalho</legend>
-                        {weekdays.map(([day, label]) => (
-                          <label key={day}>
+                      {rule.ruleType === "CYCLE" ? (
+                        <div className="form-row cycle-fields">
+                          <div className="field">
+                            <label htmlFor={`edit-schedule-anchor-${rule.id}`}>
+                              Início do ciclo
+                            </label>
                             <input
-                              defaultChecked={rule.weeklyPattern?.[day] === "WORKING"}
-                              name={day}
-                              type="checkbox"
+                              defaultValue={rule.anchorDate ?? rule.startDate}
+                              id={`edit-schedule-anchor-${rule.id}`}
+                              name="anchorDate"
+                              required
+                              type="date"
                             />
-                            <span>{label}</span>
-                          </label>
-                        ))}
-                      </fieldset>
-                    )}
-                    <ScheduleHoursFields
-                      idPrefix={`edit-schedule-${rule.id}`}
-                      initialEndMinute={rule.workEndMinute}
-                      initialStartMinute={rule.workStartMinute}
-                    />
-                    <button className="button" disabled={pending} type="submit">
-                      Salvar alterações
-                    </button>
-                  </form>
-                )}
-              </article>
-            ))}
-          </div>
-        ) : (
-          <div className="empty-state compact">
-            <span className="empty-icon">🔁</span>
-            <p>Você ainda não configurou uma escala.</p>
-          </div>
-        )}
-      </section>
+                          </div>
+                          <div className="field">
+                            <label htmlFor={`edit-schedule-work-${rule.id}`}>
+                              Dias trabalhando
+                            </label>
+                            <input
+                              defaultValue={rule.workDays ?? 1}
+                              id={`edit-schedule-work-${rule.id}`}
+                              max={30}
+                              min={1}
+                              name="workDays"
+                              required
+                              type="number"
+                            />
+                          </div>
+                          <div className="field">
+                            <label htmlFor={`edit-schedule-rest-${rule.id}`}>Dias de folga</label>
+                            <input
+                              defaultValue={rule.restDays ?? 1}
+                              id={`edit-schedule-rest-${rule.id}`}
+                              max={30}
+                              min={1}
+                              name="restDays"
+                              required
+                              type="number"
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <fieldset className="weekday-picker">
+                          <legend>Dias de trabalho</legend>
+                          {weekdays.map(([day, label]) => (
+                            <label key={day}>
+                              <input
+                                defaultChecked={rule.weeklyPattern?.[day] === "WORKING"}
+                                name={day}
+                                type="checkbox"
+                              />
+                              <span>{label}</span>
+                            </label>
+                          ))}
+                        </fieldset>
+                      )}
+                      <ScheduleHoursFields
+                        idPrefix={`edit-schedule-${rule.id}`}
+                        initialEndMinute={rule.workEndMinute}
+                        initialStartMinute={rule.workStartMinute}
+                      />
+                      <button className="button" disabled={pending} type="submit">
+                        Salvar alterações
+                      </button>
+                    </form>
+                  )}
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="empty-state compact">
+              <span className="empty-icon">🔁</span>
+              <p>Você ainda não configurou uma escala.</p>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

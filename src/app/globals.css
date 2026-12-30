@@ -2799,6 +2799,39 @@ h2 {
   color: #657083;
   background: #edf0f4;
 }
+.agenda-target {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+.agenda-target p {
+  margin: 4px 0 0;
+}
+.schedule-layout > div,
+.agenda-target .field,
+.invite-template {
+  min-width: 0;
+}
+.schedule-layout .button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.invite-template summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.invite-template > .form {
+  margin-top: 16px;
+}
+.invite-preview {
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--surface-muted);
+  overflow-wrap: anywhere;
+}
 .availability-editor {
   align-items: start;
 }

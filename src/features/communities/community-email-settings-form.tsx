@@ -16,6 +16,7 @@ type EmailSettings = {
   inviteEmailsEnabled: boolean;
   announcementEmailsEnabled: boolean;
   eventReminderEmailsEnabled: boolean;
+  scheduleEmailsEnabled: boolean;
   passwordConfigured: boolean;
   lastTestedAt: Date | string | null;
   lastTestSucceeded: boolean | null;
@@ -99,6 +100,7 @@ export function CommunityEmailSettingsForm({
       inviteEmailsEnabled: form.get("inviteEmailsEnabled") === "on",
       announcementEmailsEnabled: form.get("announcementEmailsEnabled") === "on",
       eventReminderEmailsEnabled: form.get("eventReminderEmailsEnabled") === "on",
+      scheduleEmailsEnabled: form.get("scheduleEmailsEnabled") === "on",
     };
     try {
       const response = await fetch(endpoint, {
@@ -332,6 +334,14 @@ export function CommunityEmailSettingsForm({
               type="checkbox"
             />
             Lembretes de eventos para quem ainda não respondeu, confirmou presença ou tem pendências
+          </label>
+          <label className="checkbox-row">
+            <input
+              defaultChecked={settings?.scheduleEmailsEnabled ?? false}
+              name="scheduleEmailsEnabled"
+              type="checkbox"
+            />
+            Avisos opcionais de escalas e ocorrências cadastradas pela administração
           </label>
           <p className="field-help">
             Comunicados e lembretes ainda precisam ser disparados manualmente por um owner ou

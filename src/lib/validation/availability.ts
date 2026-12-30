@@ -168,3 +168,21 @@ export const previewScheduleSchema = z
 export type AvailabilityOverrideInput = z.infer<typeof availabilityOverrideSchema>;
 export type ScheduleRuleInput = z.infer<typeof scheduleRuleSchema>;
 export type CalendarQuery = z.infer<typeof calendarQuerySchema>;
+
+export const memberAgendaParams = z.strictObject({
+  communityId: z.string().uuid(),
+  userId: z.string().uuid(),
+});
+export const memberAgendaSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("SCHEDULE"),
+    entry: scheduleRuleSchema,
+    notify: z.boolean().default(false),
+  }),
+  z.strictObject({
+    kind: z.literal("OVERRIDE"),
+    entry: availabilityOverrideSchema,
+    notify: z.boolean().default(false),
+  }),
+]);
+export type MemberAgendaInput = z.infer<typeof memberAgendaSchema>;

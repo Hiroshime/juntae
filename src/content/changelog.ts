@@ -10,6 +10,18 @@ export type ChangelogEntry = {
 // O teste unitário falha quando uma nova versão é criada sem atualizar este histórico.
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.36.0",
+    releasedAt: "2026-12-30",
+    title: "Escalas do grupo e convites personalizados",
+    summary:
+      "Administradores podem ajudar a preencher a agenda dos membros e preparar um convite com a cara do grupo.",
+    highlights: [
+      "Em Escalas, veja quem está sem escala ativa e cadastre turnos, folgas, férias e horários avulsos para outra pessoa.",
+      "A cada cadastro, escolha se a pessoa deve receber um aviso por e-mail. Ela pode conferir e ajustar o registro na própria agenda.",
+      "Personalize o assunto e a mensagem dos convites, confira a prévia e salve um modelo para toda a administração.",
+    ],
+  },
+  {
     version: "0.35.1",
     releasedAt: "2026-12-27",
     title: "Lembretes de eventos mais diretos",

@@ -46,6 +46,7 @@ export const communityEmailSettingsSchema = z
     inviteEmailsEnabled: z.boolean().default(true),
     announcementEmailsEnabled: z.boolean().default(false),
     eventReminderEmailsEnabled: z.boolean().default(false),
+    scheduleEmailsEnabled: z.boolean().default(false),
   })
   .strict()
   .superRefine((value, context) => {

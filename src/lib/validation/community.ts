@@ -26,7 +26,23 @@ export const createInviteSchema = z.object({
   maxUses: z.union([z.number().int().min(1).max(100), z.null()]).default(null),
 });
 
+export const inviteTemplateSchema = z.strictObject({
+  subject: z
+    .string()
+    .trim()
+    .min(1, "Informe o assunto.")
+    .max(160)
+    .regex(/^[^\u0000-\u001f\u007f]+$/, "O assunto precisa ter uma única linha."),
+  body: z
+    .string()
+    .trim()
+    .min(1, "Informe a mensagem.")
+    .max(3000)
+    .refine((value) => !value.includes("\u0000"), "Mensagem inválida."),
+});
+
 export const createInviteRequestSchema = createInviteSchema.extend({
+  template: inviteTemplateSchema.optional(),
   recipientEmail: z
     .union([z.string().trim().email("Informe um e-mail válido.").max(320), z.literal(""), z.null()])
     .optional()

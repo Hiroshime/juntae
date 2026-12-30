@@ -1,6 +1,14 @@
 import type { CommunityEmailSettingsInput } from "@/lib/validation/email-settings";
 import { prisma } from "@/lib/db/prisma";
 import { getEnv } from "@/lib/env";
+import {
+  defaultInviteTemplate,
+  renderInviteTemplate,
+  type InviteTemplate,
+} from "@/lib/invite-template";
+import type { CommunityEmailSettings } from "@prisma/client";
+import { availabilityStatusLabels } from "@/features/availability/status";
+import type { MemberAgendaInput } from "@/lib/validation/availability";
 import { contentToEmailHtml, escapeHtml, richTextToPlainText } from "@/lib/rich-text";
 import {
   decodeEmailEncryptionKey,
@@ -64,6 +72,7 @@ const publicSelection = {
   inviteEmailsEnabled: true,
   announcementEmailsEnabled: true,
   eventReminderEmailsEnabled: true,
+  scheduleEmailsEnabled: true,
   lastTestedAt: true,
   lastTestSucceeded: true,
   lastTestErrorCode: true,
@@ -141,6 +150,7 @@ export async function saveCommunityEmailSettings(
     inviteEmailsEnabled: input.inviteEmailsEnabled,
     announcementEmailsEnabled: input.announcementEmailsEnabled,
     eventReminderEmailsEnabled: input.eventReminderEmailsEnabled,
+    scheduleEmailsEnabled: input.scheduleEmailsEnabled,
   };
   const transportChanged =
     !existing ||
@@ -250,6 +260,7 @@ export async function sendCommunityInviteEmail(
   recipientEmail: string,
   inviteUrl: string,
   sender: EmailSender = sendSmtpMessage,
+  template?: InviteTemplate,
 ) {
   const actor = await requireEmailSender(userId, communityId);
   const settings = assertFound(
@@ -262,15 +273,101 @@ export async function sendCommunityInviteEmail(
       409,
       "EMAIL_SETTINGS_NOT_READY",
     );
-  const communityName = actor.community.name.replace(/[\u0000-\u001f\u007f]/g, " ");
-  const subject = `Convite para ${communityName}`;
+  const saved =
+    template ?? (await prisma.inviteEmailTemplate.findUnique({ where: { communityId } }));
+  const { subject, body } = renderInviteTemplate(
+    saved ?? defaultInviteTemplate,
+    actor.community.name,
+    actor.user.name,
+  );
+  return sendIndividualEmail(
+    settings,
+    userId,
+    recipientEmail,
+    "COMMUNITY_INVITE",
+    {
+      subject,
+      text: `${richTextToPlainText(body)}\n\nAbrir convite: ${inviteUrl}\n\nSe você não esperava este convite, ignore esta mensagem.`,
+      html: `${contentToEmailHtml(body, true)}<p><a href="${escapeHtml(inviteUrl)}" style="display:inline-block;background:#4d35ba;color:white;padding:12px 18px;border-radius:8px">Abrir convite</a></p><p>Se você não esperava este convite, ignore esta mensagem.</p>`,
+    },
+    sender,
+  );
+}
+
+export async function sendScheduleNotice(
+  actorId: string,
+  communityId: string,
+  memberId: string,
+  input: MemberAgendaInput,
+  sender: EmailSender = sendSmtpMessage,
+) {
+  const actor = await requireEmailSender(actorId, communityId);
+  const settings = await prisma.communityEmailSettings.findUnique({ where: { communityId } });
+  if (!settings?.enabled || !settings.scheduleEmailsEnabled || !settings.lastTestSucceeded)
+    throw new AppError("Avisos de agenda indisponíveis.", 409, "EMAIL_SETTINGS_NOT_READY");
+  const member = assertFound(
+    await prisma.communityMember.findUnique({
+      where: { communityId_userId: { communityId, userId: memberId } },
+      select: { user: { select: { email: true, timezone: true } } },
+    }),
+    "Membro não encontrado.",
+  );
+  const timezone = member.user.timezone;
+  const civil = (date: string) => date.split("-").reverse().join("/");
+  const dateTime = (date: string) =>
+    new Date(date).toLocaleString("pt-BR", {
+      timeZone: timezone,
+      dateStyle: "short",
+      timeStyle: "short",
+    });
+  const schedule = input.kind === "SCHEDULE";
+  const title = schedule ? input.entry.name : availabilityStatusLabels[input.entry.status];
+  let period: string;
+  if (input.kind === "SCHEDULE") {
+    const rule = input.entry;
+    period = `A partir de ${civil(rule.startDate)}${rule.endDate ? " até " + civil(rule.endDate) : ""}`;
+    if (rule.workStartTime) period += ` · ${rule.workStartTime}–${rule.workEndTime}`;
+  } else {
+    const entry = input.entry;
+    period = entry.allDay
+      ? `${civil(entry.startDate)} a ${civil(entry.endDate)}`
+      : `${dateTime(entry.startAt)} a ${dateTime(entry.endAt)}`;
+  }
+  const url = new URL(
+    `/app/${actor.community.slug}/agenda/${schedule ? "schedules" : "me"}`,
+    getEnv().APP_URL,
+  ).toString();
+  const intro = `A administração de ${actor.community.name} adicionou ${schedule ? "uma escala" : "uma ocorrência"} à sua agenda.`;
+  return sendIndividualEmail(
+    settings,
+    actorId,
+    member.user.email,
+    "SCHEDULE_NOTICE",
+    {
+      subject: "Novo registro na sua agenda do Juntaê",
+      text: `${intro}\n${title}\n${period} (${timezone})\nConferir registro: ${url}`,
+      html: `<p>${escapeHtml(intro)}</p><p><strong>${escapeHtml(title)}</strong><br>${escapeHtml(period)} (${escapeHtml(timezone)})</p><p><a href="${escapeHtml(url)}">Conferir registro no Juntaê</a></p>`,
+    },
+    sender,
+  );
+}
+
+async function sendIndividualEmail(
+  settings: CommunityEmailSettings,
+  userId: string,
+  recipientEmail: string,
+  kind: "COMMUNITY_INVITE" | "SCHEDULE_NOTICE",
+  message: Pick<SmtpMessage, "subject" | "text" | "html">,
+  sender: EmailSender,
+) {
+  const { communityId } = settings;
   const delivery = await prisma.emailDelivery.create({
     data: {
       communityId,
       requestedById: userId,
-      kind: "COMMUNITY_INVITE",
+      kind,
       recipientEmail,
-      subject,
+      subject: message.subject,
     },
     select: { id: true },
   });
@@ -286,9 +383,7 @@ export async function sendCommunityInviteEmail(
       fromEmail: settings.fromEmail,
       replyTo: settings.replyTo,
       to: recipientEmail,
-      subject,
-      text: `${actor.user.name} convidou você para participar de ${communityName} no Juntaê. Abra o convite: ${inviteUrl}`,
-      html: `<p><strong>${escapeHtml(actor.user.name)}</strong> convidou você para participar de <strong>${escapeHtml(communityName)}</strong> no Juntaê.</p><p><a href="${escapeHtml(inviteUrl)}">Abrir convite</a></p><p>Se você não esperava este convite, ignore esta mensagem.</p>`,
+      ...message,
     });
     await prisma.emailDelivery.update({
       where: { id: delivery.id },
@@ -302,11 +397,7 @@ export async function sendCommunityInviteEmail(
       data: { status: "FAILED", attemptCount: 1, errorCode },
     });
     if (error instanceof AppError) throw error;
-    throw new AppError(
-      "O convite foi criado, mas o servidor SMTP recusou o e-mail.",
-      502,
-      errorCode,
-    );
+    throw new AppError("O servidor SMTP recusou o e-mail.", 502, errorCode);
   }
 }
 

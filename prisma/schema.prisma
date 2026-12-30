@@ -360,6 +360,7 @@ model Community {
   challenges      Challenge[]
   socialPosts     SocialPost[]
   emailSettings   CommunityEmailSettings?
+  inviteTemplate  InviteEmailTemplate?
   emailDeliveries EmailDelivery[]
   gameRooms       GameRoom[]
   bellHopRuns     BellHopRun[]
@@ -425,6 +426,13 @@ model AiMessage {
   @@index([conversationId, createdAt, id])
 }
 
+model InviteEmailTemplate {
+  communityId String    @id @db.Uuid
+  subject     String    @db.VarChar(160)
+  body        String    @db.Text
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+}
+
 model CommunityEmailSettings {
   communityId                String        @id @db.Uuid
   provider                   EmailProvider @default(GMAIL)
@@ -440,6 +448,7 @@ model CommunityEmailSettings {
   inviteEmailsEnabled        Boolean       @default(true)
   announcementEmailsEnabled  Boolean       @default(false)
   eventReminderEmailsEnabled Boolean       @default(false)
+  scheduleEmailsEnabled      Boolean       @default(false)
   lastTestedAt               DateTime?     @db.Timestamptz(6)
   lastTestSucceeded          Boolean?
   lastTestErrorCode          String?       @db.VarChar(80)

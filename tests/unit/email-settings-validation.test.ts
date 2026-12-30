@@ -24,6 +24,7 @@ describe("configuração de e-mail", () => {
       inviteEmailsEnabled: true,
       announcementEmailsEnabled: false,
       eventReminderEmailsEnabled: false,
+      scheduleEmailsEnabled: false,
     });
   });
 

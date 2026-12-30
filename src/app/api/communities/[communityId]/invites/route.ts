@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getEnv } from "@/lib/env";
 import { assertSameOrigin, routeErrorResponse } from "@/lib/http/route";
 import { enforceRateLimit } from "@/lib/http/rate-limit";
 import { createInviteRequestSchema } from "@/lib/validation/community";
@@ -31,11 +32,18 @@ export async function POST(request: Request, { params }: Context) {
     if (parsed.data.recipientEmail)
       await enforceRateLimit(`invite-email:${communityId}:${user.id}`, 20, 60 * 60 * 1000);
     const result = await createInvite(user.id, communityId, parsed.data);
-    const url = `${new URL(request.url).origin}/join/${result.token}`;
+    const url = new URL(`/join/${result.token}`, getEnv().APP_URL).toString();
     let email: { status: "SENT" | "FAILED"; message?: string } | null = null;
     if (parsed.data.recipientEmail) {
       try {
-        await sendCommunityInviteEmail(user.id, communityId, parsed.data.recipientEmail, url);
+        await sendCommunityInviteEmail(
+          user.id,
+          communityId,
+          parsed.data.recipientEmail,
+          url,
+          undefined,
+          parsed.data.template,
+        );
         email = { status: "SENT" };
       } catch (error) {
         email = {

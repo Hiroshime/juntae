@@ -10,6 +10,12 @@ import {
   testCommunityEmailSettings,
 } from "@/server/services/email-settings-service";
 import type { SmtpMessage } from "@/server/email/smtp-sender";
+import {
+  createMemberAgendaEntry,
+  getAgendaAdministration,
+} from "@/server/services/availability-service";
+import { getInviteTemplate, saveInviteTemplate } from "@/server/services/community-service";
+import { memberAgendaSchema } from "@/lib/validation/availability";
 
 describe.sequential("configuração segregada de e-mail", () => {
   const suffix = randomUUID();
@@ -75,6 +81,7 @@ describe.sequential("configuração segregada de e-mail", () => {
     inviteEmailsEnabled: true,
     announcementEmailsEnabled: true,
     eventReminderEmailsEnabled: true,
+    scheduleEmailsEnabled: true,
   });
 
   it("restringe leitura e alteração exclusivamente a owners", async () => {
@@ -104,6 +111,7 @@ describe.sequential("configuração segregada de e-mail", () => {
       username: "grupo@gmail.com",
       passwordConfigured: true,
       eventReminderEmailsEnabled: true,
+      scheduleEmailsEnabled: true,
     });
     expect(JSON.stringify(response)).not.toContain("senha-app-secreta");
     expect(JSON.stringify(response)).not.toContain(stored.encryptedPassword);
@@ -192,6 +200,128 @@ describe.sequential("configuração segregada de e-mail", () => {
     expect(delivery).toMatchObject({ status: "SENT", requestedById: adminId, attemptCount: 1 });
   });
 
+  it("permite modelo compartilhado e convite avulso sem sobrescrever o modelo", async () => {
+    const template = {
+      subject: "Entre em {{comunidade}}",
+      body: "**Olá!** {{administrador}} convidou você. <script>texto</script>",
+    };
+    await expect(saveInviteTemplate(memberId, communityId, template)).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(getInviteTemplate(outsiderId, communityId)).rejects.toMatchObject({ status: 404 });
+    await saveInviteTemplate(adminId, communityId, template);
+    const messages: SmtpMessage[] = [];
+    const capture = async (message: SmtpMessage) => {
+      messages.push(message);
+    };
+    const url = "https://juntae.example/join/secret-token";
+    await sendCommunityInviteEmail(ownerId, communityId, "convidado@example.com", url, capture);
+    expect(messages[0].subject).toBe("Entre em E-mail da turma");
+    expect(messages[0].html).toContain("<strong>Olá!</strong>");
+    expect(messages[0].html).toContain("&lt;script&gt;");
+    expect(messages[0].html).toContain(`href="${url}"`);
+    expect(messages[0].text).toContain("owner convidou");
+    expect(messages[0].text).toContain(url);
+    await sendCommunityInviteEmail(adminId, communityId, "outra@example.com", url, capture, {
+      subject: "Passeio",
+      body: "Você vem?",
+    });
+    expect(messages[1].subject).toBe("Passeio");
+    expect(await getInviteTemplate(ownerId, communityId)).toEqual(template);
+  });
+
+  it("cria turnos e folgas apenas para membros atuais e só avisa quando solicitado", async () => {
+    const messages: SmtpMessage[] = [];
+    const capture = async (message: SmtpMessage) => {
+      messages.push(message);
+    };
+    const rule = memberAgendaSchema.parse({
+      kind: "SCHEDULE",
+      entry: {
+        name: "Turno da noite",
+        ruleType: "CYCLE",
+        anchorDate: "2025-01-01",
+        startDate: "2025-01-01",
+        endDate: null,
+        workDays: 1,
+        restDays: 1,
+        workStartTime: "19:00",
+        workEndTime: "07:00",
+      },
+    });
+    await expect(getAgendaAdministration(memberId, communityId)).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(
+      createMemberAgendaEntry(memberId, communityId, adminId, rule, capture),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      createMemberAgendaEntry(adminId, communityId, outsiderId, rule, capture),
+    ).rejects.toMatchObject({ status: 404 });
+    const created = await createMemberAgendaEntry(ownerId, communityId, memberId, rule, capture);
+    expect(created.email).toBeNull();
+    expect(messages).toHaveLength(0);
+    expect(await prisma.scheduleRule.findUnique({ where: { id: created.id } })).toMatchObject({
+      userId: memberId,
+      communityId,
+      workStartMinute: 1140,
+    });
+    const panel = await getAgendaAdministration(adminId, communityId);
+    expect(panel.emailReady).toBe(true);
+    expect(panel.members.find((member) => member.userId === memberId)?.active).toBe(true);
+    const day = memberAgendaSchema.parse({
+      kind: "OVERRIDE",
+      notify: true,
+      entry: {
+        allDay: true,
+        startDate: "2030-01-01",
+        endDate: "2030-01-02",
+        timezone: "UTC",
+        status: "DAY_OFF",
+        note: "Nota privada",
+      },
+    });
+    const saved = await createMemberAgendaEntry(adminId, communityId, memberId, day, capture);
+    expect(saved.email).toBe("SENT");
+    expect(await prisma.availabilityOverride.findUnique({ where: { id: saved.id } })).toMatchObject(
+      { userId: memberId, communityId, startAt: new Date("2030-01-01T03:00:00.000Z") },
+    );
+    expect(messages).toHaveLength(1);
+    expect(messages[0].to).toContain("email-settings-member-");
+    expect(messages[0].text).toContain("administração");
+    expect(messages[0].text).toContain("Folga");
+    expect(messages[0].text).not.toContain("Nota privada");
+    expect(messages[0].html).toContain("/agenda/me");
+    expect(
+      await prisma.emailDelivery.count({
+        where: { communityId, requestedById: adminId, kind: "SCHEDULE_NOTICE", status: "SENT" },
+      }),
+    ).toBe(1);
+    const failed = await createMemberAgendaEntry(
+      adminId,
+      communityId,
+      memberId,
+      { ...rule, notify: true },
+      async () => {
+        throw new Error("recusado");
+      },
+    );
+    expect(failed.email).toBe("FAILED");
+    expect(await prisma.scheduleRule.findUnique({ where: { id: failed.id } })).not.toBeNull();
+    await saveCommunityEmailSettings(ownerId, communityId, {
+      ...input(),
+      fromName: "Turma atualizada",
+      scheduleEmailsEnabled: false,
+    });
+    expect(
+      (await getCommunityEmailSettings(ownerId, communityId)).settings?.lastTestSucceeded,
+    ).toBe(true);
+    expect((await getAgendaAdministration(adminId, communityId)).emailReady).toBe(false);
+    const blocked = await createMemberAgendaEntry(adminId, communityId, memberId, day, capture);
+    expect(blocked.email).toBe("FAILED");
+    expect(messages).toHaveLength(1);
+  });
+
   it("envia comunicado formatado individualmente a todos os membros", async () => {
     const post = await prisma.socialPost.create({
       data: {
@@ -261,9 +391,11 @@ describe.sequential("configuração segregada de e-mail", () => {
   });
 
   it("remove somente as credenciais e preserva o histórico sem segredo", async () => {
+    const attempts = await prisma.emailDelivery.count({ where: { communityId } });
+    expect(attempts).toBe(14);
     await deleteCommunityEmailSettings(ownerId, communityId);
     expect(await prisma.communityEmailSettings.findUnique({ where: { communityId } })).toBeNull();
-    expect(await prisma.emailDelivery.count({ where: { communityId } })).toBe(10);
+    expect(await prisma.emailDelivery.count({ where: { communityId } })).toBe(attempts);
     await expect(
       testCommunityEmailSettings(ownerId, communityId, async () => {}),
     ).rejects.toMatchObject({ status: 404 });
