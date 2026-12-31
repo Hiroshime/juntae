@@ -2810,6 +2810,13 @@ h2 {
 .agenda-target p {
   margin: 4px 0 0;
 }
+.agenda-saved {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.agenda-saved h3 {
+  margin: 0 0 8px;
+}
 .schedule-layout > div,
 .agenda-target .field,
 .invite-template {

@@ -157,7 +157,17 @@ export async function getAgendaAdministration(actorId: string, communityId: stri
             timezone: true,
             scheduleRules: {
               where: { communityId, status: "ACTIVE" },
-              select: { startDate: true, endDate: true },
+              orderBy: { updatedAt: "desc" },
+              select: {
+                id: true,
+                name: true,
+                startDate: true,
+                endDate: true,
+                workStartMinute: true,
+                workEndMinute: true,
+                workDays: true,
+                restDays: true,
+              },
             },
           },
         },
@@ -176,15 +186,20 @@ export async function getAgendaAdministration(actorId: string, communityId: stri
     members: members
       .map(({ userId, displayName, user }) => {
         const today = civilDateInTimeZone(now, user.timezone);
+        const schedules = user.scheduleRules.map((rule) => {
+          const startDate = formatCivilDate(rule.startDate);
+          const endDate = rule.endDate ? formatCivilDate(rule.endDate) : null;
+          const period =
+            startDate > today ? "future" : endDate && endDate < today ? "past" : "current";
+          return { ...rule, startDate, endDate, period } as const;
+        });
         return {
           userId,
           name: displayName || user.name,
           timezone: user.timezone,
-          active: user.scheduleRules.some(
-            (rule) =>
-              formatCivilDate(rule.startDate) <= today &&
-              (!rule.endDate || formatCivilDate(rule.endDate) >= today),
-          ),
+          today,
+          schedules,
+          active: schedules.some((rule) => rule.period === "current"),
         };
       })
       .sort((a, b) => Number(a.active) - Number(b.active) || a.name.localeCompare(b.name, "pt-BR")),

@@ -1,12 +1,42 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { civilDateInTimeZone } from "@/lib/dates/civil-date";
-import { ScheduleManager } from "./schedule-manager";
+import type { getAgendaAdministration } from "@/server/services/availability-service";
+import { ScheduleManager, minuteToTime } from "./schedule-manager";
 import { AvailabilityForms } from "./availability-forms";
 
-type Member = { userId: string; name: string; timezone: string; active: boolean };
+type Member = Awaited<ReturnType<typeof getAgendaAdministration>>["members"][number];
 export type AgendaTarget = { userId: string; name: string; emailReady: boolean };
+
+const periodLabels = { future: "Agendada", past: "Encerrada", current: "Em vigor" };
+
+function MemberSchedules({ member }: { member: Member }) {
+  if (!member.schedules.length) return null;
+  return (
+    <section className="agenda-saved" aria-label={`Escalas de ${member.name}`}>
+      <h3>Escalas de {member.name}</h3>
+      <div className="schedule-list">
+        {member.schedules.map((rule) => (
+          <article className="schedule-row" key={rule.id}>
+            <div>
+              <strong>{rule.name}</strong>
+              <p className="muted small">
+                {rule.workDays ? `Ciclo ${rule.workDays}×${rule.restDays}` : "Semanal"}
+                {rule.workStartMinute != null && rule.workEndMinute != null
+                  ? ` · ${minuteToTime(rule.workStartMinute)}–${minuteToTime(rule.workEndMinute)}`
+                  : " · dia inteiro"}
+                {" · "}
+                {rule.startDate.split("-").reverse().join("/")}
+                {rule.endDate && ` até ${rule.endDate.split("-").reverse().join("/")}`}
+              </p>
+            </div>
+            <span className="small">{periodLabels[rule.period]}</span>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 export function MemberAgenda({
   communityId,
@@ -22,6 +52,7 @@ export function MemberAgenda({
   children: ReactNode;
 }) {
   const [selected, setSelected] = useState("");
+  const [savingShift, setSavingShift] = useState(false);
   const member = members.find((item) => item.userId === selected);
   const missing = members.filter((item) => !item.active).length;
   if (!members.length && !selected) return children;
@@ -30,11 +61,21 @@ export function MemberAgenda({
       <section className="card agenda-target">
         <div className="field">
           <label htmlFor="agenda-member">Cadastrar na agenda de</label>
-          <select id="agenda-member" value={selected} onChange={(e) => setSelected(e.target.value)}>
+          <select
+            id="agenda-member"
+            disabled={savingShift}
+            value={selected}
+            onChange={(e) => setSelected(e.target.value)}
+          >
             <option value="">Minha agenda</option>
             {members.map((item) => (
               <option key={item.userId} value={item.userId}>
-                {item.name} · {item.active ? "Com escala" : "Sem escala ativa"}
+                {item.name} ·{" "}
+                {item.active
+                  ? "Com escala"
+                  : item.schedules.some((rule) => rule.period === "future")
+                    ? "Escala futura"
+                    : "Sem escala ativa"}
               </option>
             ))}
           </select>
@@ -64,6 +105,7 @@ export function MemberAgenda({
             </p>
           )}
         </div>
+        {member && <MemberSchedules member={member} />}
       </section>
       {!selected ? (
         children
@@ -71,17 +113,17 @@ export function MemberAgenda({
         <div className="grid schedule-layout" key={selected}>
           <ScheduleManager
             communityId={communityId}
-            initialDate={civilDateInTimeZone(new Date(), member.timezone)}
+            initialDate={member.today}
             holidays={holidays}
-            schedules={[]}
-            target={{ ...member, emailReady }}
+            target={{ userId: member.userId, name: member.name, emailReady }}
+            onSavingChange={setSavingShift}
           />
           <AvailabilityForms
             communityId={communityId}
-            initialDate={civilDateInTimeZone(new Date(), member.timezone)}
+            initialDate={member.today}
             timezone={member.timezone}
             overrides={[]}
-            target={{ ...member, emailReady }}
+            target={{ userId: member.userId, name: member.name, emailReady }}
           />
         </div>
       ) : (

@@ -84,14 +84,16 @@ function payloadFromRule(rule: Rule, status: Rule["status"]) {
 export function ScheduleManager({
   communityId,
   initialDate,
-  schedules,
+  schedules = [],
   holidays,
   target,
+  onSavingChange,
 }: {
   target?: AgendaTarget;
+  onSavingChange?: (saving: boolean) => void;
   communityId: string;
   initialDate: string;
-  schedules: Rule[];
+  schedules?: Rule[];
   holidays: Array<{ date: string; name: string }>;
 }) {
   const router = useRouter();
@@ -146,6 +148,7 @@ export function ScheduleManager({
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formElement = event.currentTarget;
+    onSavingChange?.(true);
     setPending(true);
     setMessage(null);
     try {
@@ -164,6 +167,7 @@ export function ScheduleManager({
       });
       setPreview([]);
       formElement.reset();
+      setRuleType("CYCLE");
       router.refresh();
     } catch (error) {
       setMessage({
@@ -172,6 +176,7 @@ export function ScheduleManager({
       });
     } finally {
       setPending(false);
+      onSavingChange?.(false);
     }
   }
 
@@ -348,7 +353,7 @@ export function ScheduleManager({
               Visualizar prévia
             </button>
             <button className="button" disabled={pending} type="submit">
-              {target ? `Criar escala para ${target.name}` : "Criar escala"}
+              {pending ? "Aguarde…" : target ? `Criar escala para ${target.name}` : "Criar escala"}
             </button>
           </div>
         </form>
@@ -609,7 +614,7 @@ function ScheduleHoursFields({
   );
 }
 
-function minuteToTime(value: number | null) {
+export function minuteToTime(value: number | null) {
   if (value == null) return null;
   const hour = Math.floor(value / 60);
   const minute = value % 60;

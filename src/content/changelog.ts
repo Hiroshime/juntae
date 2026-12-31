@@ -10,6 +10,18 @@ export type ChangelogEntry = {
 // O teste unitário falha quando uma nova versão é criada sem atualizar este histórico.
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.36.1",
+    releasedAt: "2026-12-31",
+    title: "Correções nos avisos por e-mail e nas escalas",
+    summary:
+      "A administração agora pode conferir os turnos salvos de cada pessoa e ativar os avisos sem receber uma mensagem de erro indevida.",
+    highlights: [
+      "Ao selecionar um membro, você vê os horários, as datas e quais escalas já estão em vigor ou começam mais tarde.",
+      "A seleção de membro fica bloqueada enquanto o turno é salvo para evitar trocas por engano.",
+      "Ao salvar as preferências de e-mail, a tela confirma a alteração e mantém a senha já cadastrada.",
+    ],
+  },
+  {
     version: "0.36.0",
     releasedAt: "2026-12-30",
     title: "Escalas do grupo e convites personalizados",

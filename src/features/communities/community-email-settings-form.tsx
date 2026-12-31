@@ -83,7 +83,8 @@ export function CommunityEmailSettingsForm({
     event.preventDefault();
     setBusy("save");
     setMessage(null);
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     const password = String(form.get("password") ?? "");
     const port = transport.startsWith("465") ? 465 : 587;
     const payload = {
@@ -113,7 +114,7 @@ export function CommunityEmailSettingsForm({
         kind: "success",
         text: "Configuração salva. Alterações no remetente exigem um novo teste.",
       });
-      const passwordInput = event.currentTarget.elements.namedItem("password");
+      const passwordInput = formElement.elements.namedItem("password");
       if (passwordInput instanceof HTMLInputElement) passwordInput.value = "";
       router.refresh();
     } catch (error) {

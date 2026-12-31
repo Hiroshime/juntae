@@ -335,6 +335,112 @@ test("cadastro, comunidade e convite funcionam ponta a ponta", async ({ browser,
   await database.$disconnect();
 });
 
+async function openOwnerPage(page: Page, path: string) {
+  await page.goto("/login");
+  await page.getByLabel("E-mail").fill(`invitation-admin-${fixtureSuffix}@e2e.local`);
+  await page.getByLabel("Senha", { exact: true }).fill("senha-e2e-123");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(page).toHaveURL(/\/app$/);
+  await page.goto(`/app/convites-e2e-${fixtureSuffix}/${path}`);
+}
+
+test("owner ativa avisos de agenda sem perder a senha SMTP nem o teste aprovado", async ({
+  page,
+}) => {
+  await openOwnerPage(page, "settings");
+  const email = page.locator("#email");
+  const save = email.getByRole("button", { name: "Salvar configuração" });
+  const notices = email.getByLabel(/Avisos opcionais de escalas/);
+  const password = email.locator("#email-password");
+  await email.getByLabel("Usuário SMTP").fill("grupo@example.com");
+  await password.fill("senha-de-teste");
+  await email.getByLabel("E-mail do remetente").fill("grupo@example.com");
+  await email.getByLabel(/Ativar o envio/).check();
+  await save.click();
+  await expect(email.getByRole("status")).toContainText("Configuração salva");
+  await expect(password).toHaveValue("");
+  await expect(email.getByText("Aguardando teste")).toBeVisible();
+  // Simula uma configuração já testada sem conectar a nenhum servidor externo.
+  const where = { communityId: invitationCommunityId };
+  const previous = await database.communityEmailSettings.update({
+    where,
+    data: { lastTestSucceeded: true, lastTestedAt: new Date() },
+  });
+  await page.reload();
+  await notices.check();
+  await save.click();
+  await expect(email.getByRole("status")).toContainText("Configuração salva");
+  await page.reload();
+  await expect(notices).toBeChecked();
+  await expect(email.getByText("Pronto para enviar")).toBeVisible();
+  const saved = await database.communityEmailSettings.findUniqueOrThrow({ where });
+  expect(saved.encryptedPassword === previous.encryptedPassword).toBe(true);
+  await database.communityEmailSettings.delete({ where });
+});
+
+test("trocar de membro e recarregar mantém o turno na agenda correta", async ({ page }) => {
+  const people = await Promise.all(
+    ["Ana", "Bia"].map((name) =>
+      database.user.create({
+        data: {
+          name,
+          email: `${name}-turno-${fixtureSuffix}@e2e.local`,
+          passwordHash: "unused",
+          memberships: { create: { communityId: invitationCommunityId, role: "MEMBER" } },
+        },
+      }),
+    ),
+  );
+  try {
+    await openOwnerPage(page, "agenda/schedules");
+    const selector = page.getByLabel("Cadastrar na agenda de");
+    const name = page.getByLabel("Nome da escala");
+    await selector.selectOption(people[0].id);
+    await name.fill("Rascunho da Ana");
+    await selector.selectOption(people[1].id);
+    await expect(name).toHaveValue("");
+    await name.fill("Plantão da Bia");
+    await page.locator("#schedule-type").selectOption("WEEKLY");
+    await page.locator("#schedule-work-start").fill("19:00");
+    await page.locator("#schedule-work-end").fill("07:00");
+    await page.getByRole("button", { name: "Criar escala para Bia" }).click();
+    await expect(page.getByText("Registro salvo na agenda de Bia.")).toBeVisible();
+    const rules = await database.scheduleRule.findMany({
+      where: { communityId: invitationCommunityId },
+      select: { userId: true, ruleType: true, workStartMinute: true, workEndMinute: true },
+    });
+    expect(rules).toEqual([
+      { userId: people[1].id, ruleType: "WEEKLY", workStartMinute: 1140, workEndMinute: 420 },
+    ]);
+    const shift = page.getByText("Plantão da Bia", { exact: true });
+    await expect(shift).toBeVisible();
+    await selector.selectOption(people[0].id);
+    await expect(shift).toHaveCount(0);
+    await selector.selectOption(people[1].id);
+    await expect(shift).toBeVisible();
+    await page.reload();
+    await selector.selectOption(people[1].id);
+    await expect(shift).toBeVisible();
+    await expect(page.getByRole("region", { name: "Escalas de Bia" })).toContainText(
+      "Semanal · 19:00–07:00",
+    );
+    await expect(page.getByRole("button", { name: /Editar|Remover|Pausar/ })).toHaveCount(0);
+    await selector.selectOption(people[0].id);
+    await name.fill("Turno futuro da Ana");
+    const tomorrow = addDays(await page.locator("#schedule-start").inputValue(), 1);
+    await page.locator("#schedule-start").fill(tomorrow);
+    await page.locator("#schedule-anchor").fill(tomorrow);
+    await page.getByRole("button", { name: "Criar escala para Ana" }).click();
+    const future = page.getByRole("region", { name: "Escalas de Ana" });
+    await expect(future).toContainText("Turno futuro da Ana");
+    await expect(future).toContainText("Agendada");
+    await expect(selector.locator("option:checked")).toHaveText("Ana · Escala futura");
+    await expect(shift).toHaveCount(0);
+  } finally {
+    await database.user.deleteMany({ where: { id: { in: people.map((person) => person.id) } } });
+  }
+});
+
 test("escala 12x36, calendário e override funcionam ponta a ponta", async ({ page }) => {
   const unique = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const email = `agenda-${unique}@e2e.local`;
